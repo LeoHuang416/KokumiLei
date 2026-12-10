@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KokumiLei — Dual-Track Kokumi Peptide Prediction Server</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='7' fill='%2316324F'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='monospace' font-weight='700' font-size='15'%3EKL%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Top Academic Server Header -->
+  <header class="server-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">KL</div>
+        <div>
+          <div class="brand-title">
+            <span>KokumiLei</span>
+            <span class="version-pill">v1.0</span>
+          </div>
+          <div class="brand-sub" data-i18n="brandSub">双轨 Kokumi 肽预测服务器 · hCaSR 机制 + 人体感官 PU</div>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <button class="nav-tab active" data-page="predict" type="button">
+          <span class="nav-idx">01</span>
+          <span data-i18n="navPredict">母肽双轨预测</span>
+        </button>
+        <button class="nav-tab" data-page="conjugate" type="button">
+          <span class="nav-idx">02</span>
+          <span data-i18n="navConjugate">基团修饰预测</span>
+          <span class="nav-badge" data-i18n="badgeSoon">规划中</span>
+        </button>
+        <button class="nav-tab" data-page="methods" type="button">
+          <span class="nav-idx">03</span>
+          <span data-i18n="navMethods">方法与模型</span>
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Language switch">
+          <button id="btnLangZh" class="lang-btn active" type="button">中文</button>
+          <button id="btnLangEn" class="lang-btn" type="button">EN</button>
+        </div>
+        <a class="header-link" href="https://github.com/LeoHuang416/KokumiLei" target="_blank" rel="noopener noreferrer">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <!-- ==================== PAGE 1: DUAL-TRACK PREDICT WORKBENCH ==================== -->
+    <section id="page-predict" class="page-view active">
+      <div id="workbenchGrid" class="workbench-grid">
+        <!-- LEFT COLUMN: Fine-grained Peptide Builder + Collapsible Batch Upload -->
+        <aside class="col-left">
+          <div class="card panel-card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="inputTitle">肽序列输入与位点辅助</h2>
+              <div class="mode-toggle" role="tablist">
+                <button id="modeSeqBtn" class="mode-btn active" type="button" data-i18n="modeSequence">肽序列</button>
+                <button id="modeSmiBtn" class="mode-btn" type="button">SMILES</button>
+              </div>
+            </div>
+
+            <!-- SEQUENCE MODE -->
+            <div id="sequenceInputPanel" class="panel-body">
+              <label class="field-label" for="seqInput" data-i18n="seqLabel">
+                输入序列（支持单字母、三字母及 γ-/D- 简写）
+              </label>
+              <div class="input-row">
+                <input
+                  id="seqInput"
+                  class="text-input mono"
+                  type="text"
+                  value="γ-EVG"
+                  placeholder="EVG / γ-EVG / g-EEEY / EWVPVTK"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button id="btnClearSeq" class="icon-btn" type="button" title="Clear">×</button>
+              </div>
+
+              <!-- Fine-grained Residue Pill Editor -->
+              <div class="helper-box">
+                <div class="helper-head">
+                  <span class="helper-label" data-i18n="pillEditorTitle">残基位点辅助（点击切换 γ-Glu 键 / D-构型）</span>
+                  <div class="helper-quick">
+                    <button id="btnAllAlpha" class="mini-link" type="button" data-i18n="btnAllAlpha">全 α</button>
+                    <button id="btnNtermGamma" class="mini-link" type="button" data-i18n="btnNtermGamma">N端 γ</button>
+                    <button id="btnAllL" class="mini-link" type="button" data-i18n="btnResetL">全 L</button>
+                  </div>
+                </div>
+                <div id="residuePills" class="residue-pills" aria-live="polite"></div>
+                <div id="parseStatus" class="parse-status"></div>
+              </div>
+
+              <!-- Nonstandard Residue Quick Insert -->
+              <div class="chip-section">
+                <div class="chip-label" data-i18n="nonstdLabel">插入常见非标准残基</div>
+                <div id="nonstdChips" class="chip-row">
+                  <button class="chip-btn mono" data-insert="[Nva]" type="button">+[Nva]</button>
+                  <button class="chip-btn mono" data-insert="[Abu]" type="button">+[Abu]</button>
+                  <button class="chip-btn mono" data-insert="[Orn]" type="button">+[Orn]</button>
+                  <button class="chip-btn mono" data-insert="[β-Ala]" type="button">+[β-Ala]</button>
+                  <button class="chip-btn mono" data-insert="[Cys(SMe)]" type="button">+[Cys(SMe)]</button>
+                  <button class="chip-btn mono" data-insert="[Val-NH2]" type="button">+[Val-NH2]</button>
+                </div>
+              </div>
+
+              <!-- Curated Examples -->
+              <div class="chip-section">
+                <div class="chip-label" data-i18n="examplesLabel">科研对照示例</div>
+                <div class="chip-row">
+                  <button class="example-btn" data-seq="EVG" data-gamma="1" data-d="" type="button">
+                    <span class="mono">γ-EVG</span>
+                    <small data-i18n="exPosRef">阳性参考</small>
+                  </button>
+                  <button class="example-btn" data-seq="EVG" data-gamma="" data-d="" type="button">
+                    <span class="mono">α-EVG</span>
+                    <small data-i18n="exAlphaCtrl">α-异构对照</small>
+                  </button>
+                  <button class="example-btn" data-seq="EEEY" data-gamma="1,2,3" data-d="" type="button">
+                    <span class="mono">γ-E₃Y</span>
+                    <small data-i18n="exTier1">高优候选</small>
+                  </button>
+                  <button class="example-btn" data-seq="EWVPVTK" data-gamma="" data-d="" type="button">
+                    <span class="mono">EWVPVTK</span>
+                    <small data-i18n="exLongNonGamma">非γ长肽</small>
+                  </button>
+                  <button class="example-btn" data-seq="KEDVPSERY" data-gamma="" data-d="" type="button">
+                    <span class="mono">KEDVPSERY</span>
+                    <small data-i18n="exCondNeg">条件阴性</small>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- SMILES MODE -->
+            <div id="smilesInputPanel" class="panel-body hidden">
+              <label class="field-label" for="smilesLabelInput" data-i18n="smilesNameLabel">分子名称（选填）</label>
+              <input id="smilesLabelInput" class="text-input" type="text" placeholder="e.g. Glc-γ-EVG" />
+              <label class="field-label mt-10" for="smilesInput" data-i18n="smilesFieldLabel">
+                异构体 SMILES（支持糖基化、酰化及任意修饰肽）
+              </label>
+              <textarea
+                id="smilesInput"
+                class="text-area mono"
+                rows="4"
+                placeholder="CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O"
+                spellcheck="false"
+              ></textarea>
+              <div class="chip-row mt-8">
+                <button id="btnSampleGlyco" class="chip-btn" type="button" data-i18n="btnSampleGlyco">
+                  载入 N-葡萄糖基 γ-EVG 示例
+                </button>
+              </div>
+            </div>
+
+            <div class="panel-footer">
+              <button id="btnPredict" class="btn-primary" type="button">
+                <span data-i18n="btnRunPredict">运行双轨预测</span>
+                <span class="kbd-hint">Ctrl+Enter</span>
+              </button>
+              <div id="inputError" class="inline-error hidden"></div>
+            </div>
+          </div>
+
+          <!-- COLLAPSIBLE BATCH UPLOAD ACCORDION (Collapsed by default) -->
+          <details id="batchAccordion" class="card accordion-card">
+            <summary class="accordion-summary">
+              <div class="accordion-title-wrap">
+                <span class="accordion-chevron" aria-hidden="true">▸</span>
+                <span data-i18n="batchTitle">批量文件预测</span>
+              </div>
+              <span class="accordion-hint mono">.csv / .xlsx / .txt / .fasta</span>
+            </summary>
+            <div class="accordion-body">
+              <p class="muted-text" data-i18n="batchDesc">
+                自动识别 sequence / residues、gamma_sites、d_sites 与 smiles 列（单次最多 500 条）。
+              </p>
+              <div id="dropZone" class="drop-zone">
+                <input id="batchFileInput" type="file" accept=".csv,.tsv,.xlsx,.xlsm,.txt,.fasta,.fa,.faa" hidden />
+                <div class="drop-zone-icon" aria-hidden="true">⬆</div>
+                <div id="dropZoneText" class="drop-zone-text" data-i18n="dropText">点击选择或拖拽文件到此处</div>
+                <div id="selectedFileName" class="selected-file mono hidden"></div>
+              </div>
+              <div class="batch-actions">
+                <button id="btnRunBatch" class="btn-secondary" type="button" disabled data-i18n="btnRunBatch">
+                  开始批量预测
+                </button>
+                <div class="template-links">
+                  <a href="/api/template?fmt=csv" class="mini-link" download data-i18n="dlCsvTemplate">下载 CSV 模板</a>
+                  <span class="sep">·</span>
+                  <a href="/api/template?fmt=fasta" class="mini-link" download>FASTA</a>
+                </div>
+              </div>
+              <div id="batchError" class="inline-error hidden"></div>
+            </div>
+          </details>
+        </aside>
+
+        <!-- CENTER MAIN COLUMN: Batch Summary (when active) + Dual-Track Scorecard & 2D SVG -->
+        <section class="col-center">
+          <!-- Batch Results Panel (Hidden until a batch upload finishes) -->
+          <div id="batchResultsCard" class="card batch-results-card hidden">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">
+                  <span data-i18n="batchResultTitle">批量筛选结果</span>
+                  <span id="batchFileBadge" class="meta-pill mono"></span>
+                </h2>
+                <div id="batchSummaryStats" class="muted-text"></div>
+              </div>
+              <div class="btn-group">
+                <button id="btnExportXlsx" class="btn-outline" type="button" data-i18n="exportXlsx">导出 Excel</button>
+                <button id="btnExportCsv" class="btn-outline" type="button" data-i18n="exportCsv">导出 CSV</button>
+                <button id="btnCloseBatch" class="icon-btn" type="button" title="Close batch view">×</button>
+              </div>
+            </div>
+            <div id="batchTierFilters" class="tier-filter-bar"></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="thId">编号</th>
+                    <th data-i18n="thPeptide">肽结构</th>
+                    <th data-i18n="thTier">综合评级</th>
+                    <th data-i18n="thCasr">CaSR 概率</th>
+                    <th data-i18n="thAd">适用域</th>
+                    <th data-i18n="thPu">感官 PU 分位</th>
+                  </tr>
+                </thead>
+                <tbody id="batchTableBody"></tbody>
+              </table>
+            </div>
+            <div id="batchErrorBox" class="batch-error-box hidden"></div>
+          </div>
+
+          <!-- Dual-Track Core Scorecard -->
+          <div id="scorecardWrap" class="card scorecard-card">
+            <!-- Empty state before first result -->
+            <div id="emptyState" class="empty-state">
+              <div class="empty-title" data-i18n="emptyTitle">准备就绪 · 等待双轨预测</div>
+              <p class="muted-text" data-i18n="emptyDesc">
+                在左侧输入肽序列或切换残基 γ-Glu / D-构型位点，点击「运行双轨预测」即可生成 2D 分子结构与双轨评估评分卡。
+              </p>
+            </div>
+
+            <!-- Active Scorecard Content -->
+            <div id="scorecardContent" class="hidden">
+              <!-- Top Priority Banner -->
+              <div id="tierBanner" class="tier-banner">
+                <div class="tier-banner-main">
+                  <div class="tier-headline">
+                    <span id="tierBadge" class="tier-badge"></span>
+                    <h2 id="resultPeptideTitle" class="result-title mono"></h2>
+                    <span id="evidenceBadge" class="evidence-badge hidden"></span>
+                  </div>
+                  <p id="tierRationale" class="tier-rationale"></p>
+                  <div id="evidenceLinks" class="evidence-links hidden"></div>
+                </div>
+              </div>
+
+              <!-- 2-Column Core Visual Split: 2D SVG Structure | Track A + Track B Cards -->
+              <div class="scorecard-grid">
+                <!-- Left: 2D Molecular Structure -->
+                <div class="subcard mol-card">
+                  <div class="subcard-head">
+                    <h3 class="subcard-title" data-i18n="mol2dTitle">2D 分子结构</h3>
+                    <div class="subcard-actions">
+                      <button id="btnDownloadSvg" class="mini-btn" type="button" data-i18n="btnDownloadSvg">下载 SVG</button>
+                      <button id="btnCopySmiles" class="mini-btn" type="button" data-i18n="btnCopySmiles">复制 SMILES</button>
+                    </div>
+                  </div>
+                  <div id="molSvgBox" class="mol-svg-box"></div>
+                  <div id="gammaLegend" class="mol-legend hidden">
+                    <span class="legend-swatch"></span>
+                    <span data-i18n="gammaLegendText">浅蓝高亮区域为检测到的 γ-谷氨酰连接片段</span>
+                  </div>
+                  <div id="molMetaGrid" class="mol-meta-grid"></div>
+                </div>
+
+                <!-- Right: Track A + Track B Quantitative Cards -->
+                <div class="tracks-stack">
+                  <!-- Track A Card -->
+                  <div class="subcard track-card">
+                    <div class="track-head">
+                      <div>
+                        <span class="track-kicker">TRACK A · MECHANISM</span>
+                        <h3 class="subcard-title" data-i18n="trackATitle">hCaSR 受体激活预测 (RBF-SVM)</h3>
+                      </div>
+                      <div class="metric-big mono" id="trackAProb">0.000</div>
+                    </div>
+
+                    <div class="meter-wrap">
+                      <div class="meter-track">
+                        <div id="trackABar" class="meter-fill"></div>
+                        <div class="meter-cutoff" style="left: 65%" title="Threshold 0.65"></div>
+                      </div>
+                      <div class="meter-scale mono">
+                        <span>0.00</span>
+                        <span class="cutoff-label" style="left: 65%" data-i18n="cutoff065">参考阈值 0.65</span>
+                        <span>1.00</span>
+                      </div>
+                    </div>
+
+                    <!-- 3-Color Applicability Domain Traffic Light -->
+                    <div id="adBox" class="ad-box">
+                      <div class="ad-status-line">
+                        <span id="adLightDot" class="traffic-dot"></span>
+                        <strong id="adStatusText"></strong>
+                        <span id="adMetricsText" class="ad-metrics mono"></span>
+                      </div>
+                      <div id="adExplainText" class="ad-explain"></div>
+                    </div>
+                  </div>
+
+                  <!-- Track B Card -->
+                  <div class="subcard track-card">
+                    <div class="track-head">
+                      <div>
+                        <span class="track-kicker">TRACK B · HUMAN SENSORY</span>
+                        <h3 class="subcard-title" data-i18n="trackBTitle">人体感官 Kokumi PU 排序 (RF-Bag)</h3>
+                      </div>
+                      <div class="metric-big-wrap">
+                        <div class="metric-big mono" id="trackBTopPct">Top --%</div>
+                        <div class="metric-sub mono" id="trackBPctSub">--th pct</div>
+                      </div>
+                    </div>
+
+                    <div class="meter-wrap">
+                      <div class="meter-track">
+                        <div id="trackBBar" class="meter-fill track-b-fill"></div>
+                        <div class="meter-cutoff" style="left: 85%" title="Top 15% cutoff (85th pct)"></div>
+                      </div>
+                      <div class="meter-scale mono">
+                        <span>0%</span>
+                        <span class="cutoff-label cutoff-right-safe" style="left: 85%" data-i18n="cutoffTop15">Top 15% 线</span>
+                        <span>100%</span>
+                      </div>
+                    </div>
+
+                    <div class="track-b-meta">
+                      <div class="kv-pill">
+                        <span data-i18n="puRawLabel">PU 原始得分</span>
+                        <strong id="trackBRawScore" class="mono">--</strong>
+                      </div>
+                      <div class="kv-pill">
+                        <span data-i18n="sensorySimLabel">感官阳性库最高相似度</span>
+                        <strong id="trackBAdSim" class="mono">--</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Collapsible Technical Details -->
+              <details class="tech-details">
+                <summary data-i18n="techDetailsTitle">展开结构解析与物化描述符详情</summary>
+                <div id="techDetailsBody" class="tech-details-body"></div>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT COLUMN: Collapsible Prediction History Rail -->
+        <aside id="historyColumn" class="col-right">
+          <div class="card history-card">
+            <div class="card-head history-head">
+              <div class="history-title-wrap">
+                <h2 class="card-title" data-i18n="historyTitle">历史记录</h2>
+                <span id="historyCount" class="count-badge mono">0</span>
+              </div>
+              <div class="history-controls">
+                <button id="btnExportHistory" class="mini-link" type="button" data-i18n="exportShort">导出</button>
+                <button id="btnClearHistory" class="mini-link danger-link" type="button" data-i18n="clearShort">清空</button>
+                <button id="btnToggleHistory" class="icon-btn" type="button" title="Collapse/Expand history">»</button>
+              </div>
+            </div>
+            <div id="historyList" class="history-list"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 2: MODIFIED / CONJUGATED PEPTIDES (ROADMAP v0.2) ==================== -->
+    <section id="page-conjugate" class="page-view">
+      <div class="doc-container">
+        <div class="card hero-banner-card">
+          <div class="roadmap-pill" data-i18n="roadmapPill">v0.2 模块架构预留 · 糖基化与其他基团修饰</div>
+          <h1 class="doc-title" data-i18n="conjTitle">修饰肽（糖基化 / 酚酸 / 酰基等）厚味变化与多活性预测</h1>
+          <p class="doc-lead" data-i18n="conjLead">
+            本页面预留为未来基团偶联与修饰肽专属工作台。系统将以规范手性 Isomeric SMILES 与 InChIKey 为唯一主键，显式区分肽端接入位置、基团端点及开闭环构型，评估修饰后的 ΔCaSR、ΔKokumi 与新增生物活性。
+          </p>
+          <div class="hero-cta-row">
+            <button id="btnTryGlycoNow" class="btn-primary inline-btn" type="button" data-i18n="btnTryGlycoNow">
+              在当前双轨工作台中用 SMILES 试测糖基化肽 →
+            </button>
+          </div>
+        </div>
+
+        <div class="section-heading" data-i18n="conjAxesTitle">三大核心化学建模维度</div>
+        <div id="conjugateAxesGrid" class="three-col-cards"></div>
+
+        <div class="section-heading" data-i18n="conjEndpointsTitle">规划预测终点（配对 Δ 变化 + 新增功能活性）</div>
+        <div id="conjugateEndpointsGrid" class="endpoint-grid"></div>
+
+        <div class="card note-card">
+          <strong data-i18n="conjNoteTitle">架构扩展说明</strong>
+          <p id="conjugateNoteText" class="muted-text mt-6"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 3: METHODS, BENCHMARKS & CITATION ==================== -->
+    <section id="page-methods" class="page-view">
+      <div class="doc-container">
+        <div class="card hero-banner-card">
+          <div class="roadmap-pill">DUAL-TRACK METHODOLOGY & VALIDATION</div>
+          <h1 class="doc-title" data-i18n="methodsTitle">双轨建模框架、验证基准与适用边界</h1>
+          <p class="doc-lead" data-i18n="methodsLead">
+            KokumiLei 将「hCaSR 受体激活机理（Track A）」与「人体感官厚味 PU 排序（Track B）」严格解耦，共享 SMILES 原生 535 维特征（23 维 RDKit 理化与官能团 SMARTS + 512 维手性 Morgan 指纹）及 Tanimoto 适用域门控。
+          </p>
+        </div>
+
+        <div class="two-col-cards">
+          <div class="card pad-card">
+            <span class="track-kicker">TRACK A · SUPERVISED hCaSR</span>
+            <h2 class="doc-card-title" data-i18n="mTrackATitle">纯实测 hCaSR 活性模型（RBF-SVM）</h2>
+            <div id="methodsTrackAMetrics" class="metrics-grid"></div>
+            <p class="muted-text mt-10" data-i18n="mTrackADesc">
+              基于 92 个无跨体系冲突的实测 hCaSR 化学体（58 阳性 / 34 阴性，81 个序列组），经外层 5 折 / 内层 4 折嵌套分组交叉验证评估，并在独立实验室（Yamamoto 2020）多谷氨酰系列上复现定量效价单调趋势（Spearman ρ = 1.000）。
+            </p>
+          </div>
+
+          <div class="card pad-card">
+            <span class="track-kicker">TRACK B · POSITIVE-UNLABELED SENSORY</span>
+            <h2 class="doc-card-title" data-i18n="mTrackBTitle">人体感官 Kokumi PU 排序（PU-Bagging RF）</h2>
+            <div id="methodsTrackBMetrics" class="metrics-grid"></div>
+            <p class="muted-text mt-10" data-i18n="mTrackBDesc">
+              基于跨 11 项独立研究的 49 条全文核实人体感官阳性与 953 条未标注背景肽做 PU-Bagging，经留一研究交叉验证（LOSO）与正交盲验检验：未见 CaSR 活性肽中位分位达 83.8%，其他味型/抗氧化对照精准落在 50.1%（无虚高偏倚）。
+            </p>
+          </div>
+        </div>
+
+        <div class="card pad-card mt-16">
+          <h2 class="doc-card-title" data-i18n="adRuleTitle">适用域（Applicability Domain）与分级门控标准</h2>
+          <div class="table-wrap mt-10">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="thRuleItem">分级 / 状态</th>
+                  <th data-i18n="thRuleCond">判定条件</th>
+                  <th data-i18n="thRuleGuide">实验建议</th>
+                </tr>
+              </thead>
+              <tbody id="adRulesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card pad-card mt-16">
+          <div class="card-head-inline">
+            <h2 class="doc-card-title" data-i18n="citeTitle">使用边界与引用说明</h2>
+            <button id="btnCopyBibtex" class="mini-btn" type="button" data-i18n="copyBibtex">复制引用</button>
+          </div>
+          <p class="muted-text mt-8" data-i18n="limitationsText">
+            局限提示：Track A 训练集以 2–5 肽为主，长度 > 5 或 Tanimoto < 0.55 的肽会自动触发适用域红/黄警示，请勿盲目外推受体概率；人体感官阴性样本仍稀缺，任何高优先候选均应经感官评价或 hCaSR 细胞实验复核。
+          </p>
+          <pre id="bibtexBlock" class="code-block mono mt-10">@software{kokumilei_2026,
+  title  = {KokumiLei: Dual-Track hCaSR and Human Sensory PU Prediction Server for Kokumi Peptides},
+  author = {Huang, Leo and Contributors},
+  year   = {2026},
+  url    = {https://github.com/LeoHuang416/KokumiLei}
+}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="server-footer">
+    <div class="footer-inner">
+      <span data-i18n="footerLeft">KokumiLei · SMILES-Native Dual-Track Kokumi Peptide Server</span>
+      <span class="mono">Track A (hCaSR RBF-SVM) + Track B (Sensory PU-RF) · RDKit 2D SVG</span>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/i18n.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

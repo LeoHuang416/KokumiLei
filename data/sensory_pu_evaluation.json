@@ -1,0 +1,1485 @@
+{
+  "winner_model": "PU_RF_physchem",
+  "loso_cv": {
+    "PU_LR_physchem": {
+      "overall": {
+        "n_pos": 49,
+        "pu_auroc": 0.5963033046963019,
+        "median_pct": 0.6439232409381663,
+        "recall_top5pct": 0.10204081632653061,
+        "ef_top5pct": 2.0408163265306123,
+        "recall_top10pct": 0.16326530612244897,
+        "ef_top10pct": 1.6326530612244896,
+        "recall_top20pct": 0.24489795918367346,
+        "ef_top20pct": 1.2244897959183672
+      },
+      "gamma_only": {
+        "n_pos": 18,
+        "pu_auroc": 0.7867013769035334,
+        "median_pct": 0.7842316433072463,
+        "recall_top5pct": 0.16666666666666666,
+        "ef_top5pct": 3.333333333333333,
+        "recall_top10pct": 0.2777777777777778,
+        "ef_top10pct": 2.7777777777777777,
+        "recall_top20pct": 0.4444444444444444,
+        "ef_top20pct": 2.222222222222222
+      },
+      "non_gamma_only": {
+        "n_pos": 31,
+        "pu_auroc": 0.4857495853501675,
+        "median_pct": 0.4491080797481637,
+        "recall_top5pct": 0.06451612903225806,
+        "ef_top5pct": 1.2903225806451613,
+        "recall_top10pct": 0.0967741935483871,
+        "ef_top10pct": 0.9677419354838709,
+        "recall_top20pct": 0.12903225806451613,
+        "ef_top20pct": 0.6451612903225806
+      },
+      "per_study": {
+        "10.1002/fsn3.1845": {
+          "n_pos": 9,
+          "pu_auroc": 0.833861316437874,
+          "median_pct": 0.9355860612460402,
+          "mean_pct": 0.8338613164378741,
+          "recall_top5pct": 0.3333333333333333,
+          "ef_top5pct": 6.666666666666666,
+          "recall_top10pct": 0.5555555555555556,
+          "ef_top10pct": 5.555555555555555,
+          "recall_top20pct": 0.6666666666666666,
+          "ef_top20pct": 3.333333333333333
+        },
+        "10.1002/jsfa.12034": {
+          "n_pos": 5,
+          "pu_auroc": 0.5152151101783841,
+          "median_pct": 0.5603357817418678,
+          "mean_pct": 0.5152151101783841,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1016/j.foodchem.2025.143004": {
+          "n_pos": 3,
+          "pu_auroc": 0.33228401538999647,
+          "median_pct": 0.3252885624344176,
+          "mean_pct": 0.33228401538999647,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.2c01688.s001": {
+          "n_pos": 4,
+          "pu_auroc": 0.3465372507869885,
+          "median_pct": 0.34679958027282265,
+          "mean_pct": 0.34653725078698844,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.4c02317": {
+          "n_pos": 6,
+          "pu_auroc": 0.4926547743966422,
+          "median_pct": 0.42392444910807975,
+          "mean_pct": 0.4926547743966421,
+          "recall_top5pct": 0.16666666666666666,
+          "ef_top5pct": 3.333333333333333,
+          "recall_top10pct": 0.16666666666666666,
+          "ef_top10pct": 1.6666666666666665,
+          "recall_top20pct": 0.16666666666666666,
+          "ef_top20pct": 0.8333333333333333
+        },
+        "10.1038/s41538-026-01080-3": {
+          "n_pos": 8,
+          "pu_auroc": 0.7149790136411333,
+          "median_pct": 0.7686253934942288,
+          "mean_pct": 0.7149790136411333,
+          "recall_top5pct": 0.125,
+          "ef_top5pct": 2.5,
+          "recall_top10pct": 0.25,
+          "ef_top10pct": 2.5,
+          "recall_top20pct": 0.375,
+          "ef_top20pct": 1.875
+        },
+        "10.1039/d3fo05406c": {
+          "n_pos": 2,
+          "pu_auroc": 0.3247639034627492,
+          "median_pct": 0.3247639034627492,
+          "mean_pct": 0.3247639034627492,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1074/jbc.M109.029165": {
+          "n_pos": 7,
+          "pu_auroc": 0.7337800791958575,
+          "median_pct": 0.685501066098081,
+          "mean_pct": 0.7337800791958575,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.2857142857142857,
+          "ef_top20pct": 1.4285714285714284
+        },
+        "10.1248/cpb.c16-00293": {
+          "n_pos": 2,
+          "pu_auroc": 0.7597061909758657,
+          "median_pct": 0.7597061909758658,
+          "mean_pct": 0.7597061909758658,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.21203/rs.3.rs-11178374/v1": {
+          "n_pos": 1,
+          "pu_auroc": 0.10283315844700947,
+          "median_pct": 0.10283315844700944,
+          "mean_pct": 0.10283315844700944,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.3390/foods8020043": {
+          "n_pos": 2,
+          "pu_auroc": 0.3355194123819517,
+          "median_pct": 0.3355194123819517,
+          "mean_pct": 0.3355194123819517,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        }
+      }
+    },
+    "PU_LR_morgan": {
+      "overall": {
+        "n_pos": 49,
+        "pu_auroc": 0.4424192143370602,
+        "median_pct": 0.3672612801678909,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.02040816326530612,
+        "ef_top10pct": 0.2040816326530612,
+        "recall_top20pct": 0.16326530612244897,
+        "ef_top20pct": 0.8163265306122448
+      },
+      "gamma_only": {
+        "n_pos": 18,
+        "pu_auroc": 0.58130174022955,
+        "median_pct": 0.6316631130063965,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.2777777777777778,
+        "ef_top20pct": 1.3888888888888888
+      },
+      "non_gamma_only": {
+        "n_pos": 31,
+        "pu_auroc": 0.36177774768980814,
+        "median_pct": 0.29275970619097585,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.03225806451612903,
+        "ef_top10pct": 0.3225806451612903,
+        "recall_top20pct": 0.0967741935483871,
+        "ef_top20pct": 0.48387096774193544
+      },
+      "per_study": {
+        "10.1002/fsn3.1845": {
+          "n_pos": 9,
+          "pu_auroc": 0.5889944855097969,
+          "median_pct": 0.6884899683210137,
+          "mean_pct": 0.588994485509797,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.3333333333333333,
+          "ef_top20pct": 1.6666666666666665
+        },
+        "10.1002/jsfa.12034": {
+          "n_pos": 5,
+          "pu_auroc": 0.13641133263378802,
+          "median_pct": 0.14375655823714587,
+          "mean_pct": 0.13641133263378805,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1016/j.foodchem.2025.143004": {
+          "n_pos": 3,
+          "pu_auroc": 0.17313746065057714,
+          "median_pct": 0.17628541448058763,
+          "mean_pct": 0.17313746065057714,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.2c01688.s001": {
+          "n_pos": 4,
+          "pu_auroc": 0.378803777544596,
+          "median_pct": 0.41815320041972714,
+          "mean_pct": 0.378803777544596,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.4c02317": {
+          "n_pos": 6,
+          "pu_auroc": 0.5692549842602308,
+          "median_pct": 0.5891920251836307,
+          "mean_pct": 0.5692549842602309,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.16666666666666666,
+          "ef_top10pct": 1.6666666666666665,
+          "recall_top20pct": 0.16666666666666666,
+          "ef_top20pct": 0.8333333333333333
+        },
+        "10.1038/s41538-026-01080-3": {
+          "n_pos": 8,
+          "pu_auroc": 0.3809024134312697,
+          "median_pct": 0.31899265477439664,
+          "mean_pct": 0.3809024134312697,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.125,
+          "ef_top20pct": 0.625
+        },
+        "10.1039/d3fo05406c": {
+          "n_pos": 2,
+          "pu_auroc": 0.46642182581322145,
+          "median_pct": 0.46642182581322145,
+          "mean_pct": 0.46642182581322145,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.5,
+          "ef_top20pct": 2.5
+        },
+        "10.1074/jbc.M109.029165": {
+          "n_pos": 7,
+          "pu_auroc": 0.4937557112397198,
+          "median_pct": 0.5383795309168443,
+          "mean_pct": 0.49375571123971973,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1248/cpb.c16-00293": {
+          "n_pos": 2,
+          "pu_auroc": 0.8530954879328436,
+          "median_pct": 0.8530954879328436,
+          "mean_pct": 0.8530954879328436,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 1.0,
+          "ef_top20pct": 5.0
+        },
+        "10.21203/rs.3.rs-11178374/v1": {
+          "n_pos": 1,
+          "pu_auroc": 0.2927597061909759,
+          "median_pct": 0.29275970619097585,
+          "mean_pct": 0.29275970619097585,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.3390/foods8020043": {
+          "n_pos": 2,
+          "pu_auroc": 0.4050367261280168,
+          "median_pct": 0.4050367261280168,
+          "mean_pct": 0.4050367261280168,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        }
+      }
+    },
+    "PU_LR_combined": {
+      "overall": {
+        "n_pos": 49,
+        "pu_auroc": 0.4645916823030398,
+        "median_pct": 0.4445628997867804,
+        "recall_top5pct": 0.02040816326530612,
+        "ef_top5pct": 0.4081632653061224,
+        "recall_top10pct": 0.061224489795918366,
+        "ef_top10pct": 0.6122448979591836,
+        "recall_top20pct": 0.1836734693877551,
+        "ef_top20pct": 0.9183673469387755
+      },
+      "gamma_only": {
+        "n_pos": 18,
+        "pu_auroc": 0.6476062602602922,
+        "median_pct": 0.6300639658848614,
+        "recall_top5pct": 0.05555555555555555,
+        "ef_top5pct": 1.111111111111111,
+        "recall_top10pct": 0.1111111111111111,
+        "ef_top10pct": 1.111111111111111,
+        "recall_top20pct": 0.3333333333333333,
+        "ef_top20pct": 1.6666666666666665
+      },
+      "non_gamma_only": {
+        "n_pos": 31,
+        "pu_auroc": 0.3583251531665707,
+        "median_pct": 0.304302203567681,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.03225806451612903,
+        "ef_top10pct": 0.3225806451612903,
+        "recall_top20pct": 0.0967741935483871,
+        "ef_top20pct": 0.48387096774193544
+      },
+      "per_study": {
+        "10.1002/fsn3.1845": {
+          "n_pos": 9,
+          "pu_auroc": 0.7110172474480817,
+          "median_pct": 0.8130939809926082,
+          "mean_pct": 0.7110172474480816,
+          "recall_top5pct": 0.1111111111111111,
+          "ef_top5pct": 2.222222222222222,
+          "recall_top10pct": 0.2222222222222222,
+          "ef_top10pct": 2.222222222222222,
+          "recall_top20pct": 0.5555555555555556,
+          "ef_top20pct": 2.7777777777777777
+        },
+        "10.1002/jsfa.12034": {
+          "n_pos": 5,
+          "pu_auroc": 0.18090241343126967,
+          "median_pct": 0.15005246589716684,
+          "mean_pct": 0.18090241343126964,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1016/j.foodchem.2025.143004": {
+          "n_pos": 3,
+          "pu_auroc": 0.10213361315145156,
+          "median_pct": 0.10388247639034627,
+          "mean_pct": 0.10213361315145154,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.2c01688.s001": {
+          "n_pos": 4,
+          "pu_auroc": 0.3439139559286464,
+          "median_pct": 0.35362014690451204,
+          "mean_pct": 0.3439139559286464,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.4c02317": {
+          "n_pos": 6,
+          "pu_auroc": 0.5323539699195523,
+          "median_pct": 0.55299055613851,
+          "mean_pct": 0.5323539699195523,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.16666666666666666,
+          "ef_top20pct": 0.8333333333333333
+        },
+        "10.1038/s41538-026-01080-3": {
+          "n_pos": 8,
+          "pu_auroc": 0.4150052465897167,
+          "median_pct": 0.37303252885624344,
+          "mean_pct": 0.4150052465897167,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.125,
+          "ef_top10pct": 1.25,
+          "recall_top20pct": 0.125,
+          "ef_top20pct": 0.625
+        },
+        "10.1039/d3fo05406c": {
+          "n_pos": 2,
+          "pu_auroc": 0.4616998950682057,
+          "median_pct": 0.4616998950682057,
+          "mean_pct": 0.4616998950682057,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.5,
+          "ef_top20pct": 2.5
+        },
+        "10.1074/jbc.M109.029165": {
+          "n_pos": 7,
+          "pu_auroc": 0.5204081632653061,
+          "median_pct": 0.5639658848614072,
+          "mean_pct": 0.520408163265306,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1248/cpb.c16-00293": {
+          "n_pos": 2,
+          "pu_auroc": 0.8074501573976915,
+          "median_pct": 0.8074501573976915,
+          "mean_pct": 0.8074501573976915,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.5,
+          "ef_top20pct": 2.5
+        },
+        "10.21203/rs.3.rs-11178374/v1": {
+          "n_pos": 1,
+          "pu_auroc": 0.2518363064008394,
+          "median_pct": 0.2518363064008394,
+          "mean_pct": 0.2518363064008394,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.3390/foods8020043": {
+          "n_pos": 2,
+          "pu_auroc": 0.4160545645330535,
+          "median_pct": 0.4160545645330535,
+          "mean_pct": 0.4160545645330535,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        }
+      }
+    },
+    "PU_RF_physchem": {
+      "overall": {
+        "n_pos": 49,
+        "pu_auroc": 0.617116880061088,
+        "median_pct": 0.6348373557187827,
+        "recall_top5pct": 0.061224489795918366,
+        "ef_top5pct": 1.2244897959183672,
+        "recall_top10pct": 0.14285714285714285,
+        "ef_top10pct": 1.4285714285714284,
+        "recall_top20pct": 0.32653061224489793,
+        "ef_top20pct": 1.6326530612244896
+      },
+      "gamma_only": {
+        "n_pos": 18,
+        "pu_auroc": 0.7012945638459033,
+        "median_pct": 0.7059134107708553,
+        "recall_top5pct": 0.05555555555555555,
+        "ef_top5pct": 1.111111111111111,
+        "recall_top10pct": 0.16666666666666666,
+        "ef_top10pct": 1.6666666666666665,
+        "recall_top20pct": 0.3888888888888889,
+        "ef_top20pct": 1.9444444444444444
+      },
+      "non_gamma_only": {
+        "n_pos": 31,
+        "pu_auroc": 0.568239515282808,
+        "median_pct": 0.5844700944386149,
+        "recall_top5pct": 0.06451612903225806,
+        "ef_top5pct": 1.2903225806451613,
+        "recall_top10pct": 0.12903225806451613,
+        "ef_top10pct": 1.2903225806451613,
+        "recall_top20pct": 0.2903225806451613,
+        "ef_top20pct": 1.4516129032258065
+      },
+      "per_study": {
+        "10.1002/fsn3.1845": {
+          "n_pos": 9,
+          "pu_auroc": 0.6697172357151238,
+          "median_pct": 0.6768743400211193,
+          "mean_pct": 0.6697172357151238,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.1111111111111111,
+          "ef_top10pct": 1.111111111111111,
+          "recall_top20pct": 0.2222222222222222,
+          "ef_top20pct": 1.111111111111111
+        },
+        "10.1002/jsfa.12034": {
+          "n_pos": 5,
+          "pu_auroc": 0.5693599160545645,
+          "median_pct": 0.4837355718782791,
+          "mean_pct": 0.5693599160545645,
+          "recall_top5pct": 0.2,
+          "ef_top5pct": 4.0,
+          "recall_top10pct": 0.4,
+          "ef_top10pct": 4.0,
+          "recall_top20pct": 0.4,
+          "ef_top20pct": 2.0
+        },
+        "10.1016/j.foodchem.2025.143004": {
+          "n_pos": 3,
+          "pu_auroc": 0.031479538300104894,
+          "median_pct": 0.02728226652675761,
+          "mean_pct": 0.031479538300104935,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.2c01688.s001": {
+          "n_pos": 4,
+          "pu_auroc": 0.5587618048268626,
+          "median_pct": 0.5330535152151101,
+          "mean_pct": 0.5587618048268626,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.4c02317": {
+          "n_pos": 6,
+          "pu_auroc": 0.6395592864637984,
+          "median_pct": 0.6096537250786989,
+          "mean_pct": 0.6395592864637986,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.16666666666666666,
+          "ef_top10pct": 1.6666666666666665,
+          "recall_top20pct": 0.16666666666666666,
+          "ef_top20pct": 0.8333333333333333
+        },
+        "10.1038/s41538-026-01080-3": {
+          "n_pos": 8,
+          "pu_auroc": 0.80299055613851,
+          "median_pct": 0.8368310598111228,
+          "mean_pct": 0.80299055613851,
+          "recall_top5pct": 0.125,
+          "ef_top5pct": 2.5,
+          "recall_top10pct": 0.125,
+          "ef_top10pct": 1.25,
+          "recall_top20pct": 0.75,
+          "ef_top20pct": 3.75
+        },
+        "10.1039/d3fo05406c": {
+          "n_pos": 2,
+          "pu_auroc": 0.611227701993704,
+          "median_pct": 0.6112277019937041,
+          "mean_pct": 0.6112277019937041,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1074/jbc.M109.029165": {
+          "n_pos": 7,
+          "pu_auroc": 0.6746877855619859,
+          "median_pct": 0.7345415778251599,
+          "mean_pct": 0.674687785561986,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.42857142857142855,
+          "ef_top20pct": 2.142857142857143
+        },
+        "10.1248/cpb.c16-00293": {
+          "n_pos": 2,
+          "pu_auroc": 0.9365162644281217,
+          "median_pct": 0.9365162644281217,
+          "mean_pct": 0.9365162644281217,
+          "recall_top5pct": 0.5,
+          "ef_top5pct": 10.0,
+          "recall_top10pct": 1.0,
+          "ef_top10pct": 10.0,
+          "recall_top20pct": 1.0,
+          "ef_top20pct": 5.0
+        },
+        "10.21203/rs.3.rs-11178374/v1": {
+          "n_pos": 1,
+          "pu_auroc": 0.49003147953830006,
+          "median_pct": 0.4900314795383001,
+          "mean_pct": 0.4900314795383001,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.3390/foods8020043": {
+          "n_pos": 2,
+          "pu_auroc": 0.2326862539349423,
+          "median_pct": 0.23268625393494227,
+          "mean_pct": 0.23268625393494227,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        }
+      }
+    },
+    "PU_RF_combined": {
+      "overall": {
+        "n_pos": 49,
+        "pu_auroc": 0.5706626121266456,
+        "median_pct": 0.6279317697228145,
+        "recall_top5pct": 0.02040816326530612,
+        "ef_top5pct": 0.4081632653061224,
+        "recall_top10pct": 0.02040816326530612,
+        "ef_top10pct": 0.2040816326530612,
+        "recall_top20pct": 0.14285714285714285,
+        "ef_top20pct": 0.7142857142857142
+      },
+      "gamma_only": {
+        "n_pos": 18,
+        "pu_auroc": 0.6589851928691831,
+        "median_pct": 0.6865671641791045,
+        "recall_top5pct": 0.05555555555555555,
+        "ef_top5pct": 1.111111111111111,
+        "recall_top10pct": 0.05555555555555555,
+        "ef_top10pct": 0.5555555555555555,
+        "recall_top20pct": 0.2222222222222222,
+        "ef_top20pct": 1.111111111111111
+      },
+      "non_gamma_only": {
+        "n_pos": 31,
+        "pu_auroc": 0.5193785329858174,
+        "median_pct": 0.5907660020986358,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.0967741935483871,
+        "ef_top20pct": 0.48387096774193544
+      },
+      "per_study": {
+        "10.1002/fsn3.1845": {
+          "n_pos": 9,
+          "pu_auroc": 0.6530564355273965,
+          "median_pct": 0.7127771911298838,
+          "mean_pct": 0.6530564355273965,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.2222222222222222,
+          "ef_top20pct": 1.111111111111111
+        },
+        "10.1002/jsfa.12034": {
+          "n_pos": 5,
+          "pu_auroc": 0.4849947534102833,
+          "median_pct": 0.5634837355718783,
+          "mean_pct": 0.4849947534102833,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1016/j.foodchem.2025.143004": {
+          "n_pos": 3,
+          "pu_auroc": 0.01783840503672614,
+          "median_pct": 0.017838405036726127,
+          "mean_pct": 0.017838405036726127,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.2c01688.s001": {
+          "n_pos": 4,
+          "pu_auroc": 0.5055089192025184,
+          "median_pct": 0.5781741867785939,
+          "mean_pct": 0.5055089192025184,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.4c02317": {
+          "n_pos": 6,
+          "pu_auroc": 0.6818817768450507,
+          "median_pct": 0.7161594963273872,
+          "mean_pct": 0.6818817768450507,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1038/s41538-026-01080-3": {
+          "n_pos": 8,
+          "pu_auroc": 0.6777282266526758,
+          "median_pct": 0.6862539349422876,
+          "mean_pct": 0.6777282266526758,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.375,
+          "ef_top20pct": 1.875
+        },
+        "10.1039/d3fo05406c": {
+          "n_pos": 2,
+          "pu_auroc": 0.5283315844700944,
+          "median_pct": 0.5283315844700944,
+          "mean_pct": 0.5283315844700944,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1074/jbc.M109.029165": {
+          "n_pos": 7,
+          "pu_auroc": 0.5901614377094121,
+          "median_pct": 0.5788912579957356,
+          "mean_pct": 0.5901614377094121,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1248/cpb.c16-00293": {
+          "n_pos": 2,
+          "pu_auroc": 0.9265477439664218,
+          "median_pct": 0.9265477439664218,
+          "mean_pct": 0.9265477439664218,
+          "recall_top5pct": 0.5,
+          "ef_top5pct": 10.0,
+          "recall_top10pct": 0.5,
+          "ef_top10pct": 5.0,
+          "recall_top20pct": 1.0,
+          "ef_top20pct": 5.0
+        },
+        "10.21203/rs.3.rs-11178374/v1": {
+          "n_pos": 1,
+          "pu_auroc": 0.46169989506820563,
+          "median_pct": 0.4616998950682057,
+          "mean_pct": 0.4616998950682057,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.3390/foods8020043": {
+          "n_pos": 2,
+          "pu_auroc": 0.28436516264428124,
+          "median_pct": 0.28436516264428124,
+          "mean_pct": 0.28436516264428124,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        }
+      }
+    },
+    "Base_TanimotoNN": {
+      "overall": {
+        "n_pos": 49,
+        "pu_auroc": 0.44661906142983143,
+        "median_pct": 0.4253731343283582,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.10204081632653061,
+        "ef_top20pct": 0.5102040816326531
+      },
+      "gamma_only": {
+        "n_pos": 18,
+        "pu_auroc": 0.4598210511594285,
+        "median_pct": 0.4170160286214125,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.2777777777777778,
+        "ef_top20pct": 1.3888888888888888
+      },
+      "non_gamma_only": {
+        "n_pos": 31,
+        "pu_auroc": 0.43895338997393646,
+        "median_pct": 0.4260230849947534,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.0,
+        "ef_top20pct": 0.0
+      },
+      "per_study": {
+        "10.1002/fsn3.1845": {
+          "n_pos": 9,
+          "pu_auroc": 0.17581837381203805,
+          "median_pct": 0.14149947201689547,
+          "mean_pct": 0.17581837381203802,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1002/jsfa.12034": {
+          "n_pos": 5,
+          "pu_auroc": 0.521511017838405,
+          "median_pct": 0.46432318992654775,
+          "mean_pct": 0.521511017838405,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1016/j.foodchem.2025.143004": {
+          "n_pos": 3,
+          "pu_auroc": 0.3116474291710388,
+          "median_pct": 0.21878279118572927,
+          "mean_pct": 0.3116474291710388,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.2c01688.s001": {
+          "n_pos": 4,
+          "pu_auroc": 0.2804302203567681,
+          "median_pct": 0.28620146904512067,
+          "mean_pct": 0.2804302203567681,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.4c02317": {
+          "n_pos": 6,
+          "pu_auroc": 0.43039524309199023,
+          "median_pct": 0.359916054564533,
+          "mean_pct": 0.43039524309199023,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1038/s41538-026-01080-3": {
+          "n_pos": 8,
+          "pu_auroc": 0.46917628541448064,
+          "median_pct": 0.5057712486883525,
+          "mean_pct": 0.4691762854144806,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1039/d3fo05406c": {
+          "n_pos": 2,
+          "pu_auroc": 0.5860440713536201,
+          "median_pct": 0.5860440713536201,
+          "mean_pct": 0.5860440713536201,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1074/jbc.M109.029165": {
+          "n_pos": 7,
+          "pu_auroc": 0.7121535181236673,
+          "median_pct": 0.7793176972281449,
+          "mean_pct": 0.7121535181236673,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.42857142857142855,
+          "ef_top20pct": 2.142857142857143
+        },
+        "10.1248/cpb.c16-00293": {
+          "n_pos": 2,
+          "pu_auroc": 0.8546694648478489,
+          "median_pct": 0.854669464847849,
+          "mean_pct": 0.854669464847849,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 1.0,
+          "ef_top20pct": 5.0
+        },
+        "10.21203/rs.3.rs-11178374/v1": {
+          "n_pos": 1,
+          "pu_auroc": 0.4753410283315844,
+          "median_pct": 0.4753410283315845,
+          "mean_pct": 0.4753410283315845,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.3390/foods8020043": {
+          "n_pos": 2,
+          "pu_auroc": 0.48006295907660024,
+          "median_pct": 0.48006295907660024,
+          "mean_pct": 0.48006295907660024,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        }
+      }
+    },
+    "Base_LenGamma": {
+      "overall": {
+        "n_pos": 49,
+        "pu_auroc": 0.6120090500617005,
+        "median_pct": 0.5928646379853096,
+        "recall_top5pct": 0.08163265306122448,
+        "ef_top5pct": 1.6326530612244896,
+        "recall_top10pct": 0.16326530612244897,
+        "ef_top10pct": 1.6326530612244896,
+        "recall_top20pct": 0.3469387755102041,
+        "ef_top20pct": 1.7346938775510203
+      },
+      "gamma_only": {
+        "n_pos": 18,
+        "pu_auroc": 0.8544063548286831,
+        "median_pct": 0.8944562899786781,
+        "recall_top5pct": 0.16666666666666666,
+        "ef_top5pct": 3.333333333333333,
+        "recall_top10pct": 0.3888888888888889,
+        "ef_top10pct": 3.888888888888889,
+        "recall_top20pct": 0.8333333333333334,
+        "ef_top20pct": 4.166666666666667
+      },
+      "non_gamma_only": {
+        "n_pos": 31,
+        "pu_auroc": 0.47126222793893646,
+        "median_pct": 0.5293809024134313,
+        "recall_top5pct": 0.03225806451612903,
+        "ef_top5pct": 0.6451612903225806,
+        "recall_top10pct": 0.03225806451612903,
+        "ef_top10pct": 0.3225806451612903,
+        "recall_top20pct": 0.06451612903225806,
+        "ef_top20pct": 0.3225806451612903
+      },
+      "per_study": {
+        "10.1002/fsn3.1845": {
+          "n_pos": 9,
+          "pu_auroc": 0.8313973952833509,
+          "median_pct": 0.9371700105596621,
+          "mean_pct": 0.831397395283351,
+          "recall_top5pct": 0.3333333333333333,
+          "ef_top5pct": 6.666666666666666,
+          "recall_top10pct": 0.6666666666666666,
+          "ef_top10pct": 6.666666666666666,
+          "recall_top20pct": 0.6666666666666666,
+          "ef_top20pct": 3.333333333333333
+        },
+        "10.1002/jsfa.12034": {
+          "n_pos": 5,
+          "pu_auroc": 0.5601259181532005,
+          "median_pct": 0.5928646379853095,
+          "mean_pct": 0.5601259181532005,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1016/j.foodchem.2025.143004": {
+          "n_pos": 3,
+          "pu_auroc": 0.07030430220356765,
+          "median_pct": 0.07030430220356768,
+          "mean_pct": 0.07030430220356768,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.2c01688.s001": {
+          "n_pos": 4,
+          "pu_auroc": 0.4943599160545646,
+          "median_pct": 0.5057712486883525,
+          "mean_pct": 0.49435991605456453,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1021/acs.jafc.4c02317": {
+          "n_pos": 6,
+          "pu_auroc": 0.3293983910458202,
+          "median_pct": 0.24711437565582373,
+          "mean_pct": 0.32939839104582014,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.16666666666666666,
+          "ef_top20pct": 0.8333333333333333
+        },
+        "10.1038/s41538-026-01080-3": {
+          "n_pos": 8,
+          "pu_auroc": 0.6447402938090241,
+          "median_pct": 0.6626442812172089,
+          "mean_pct": 0.6447402938090241,
+          "recall_top5pct": 0.125,
+          "ef_top5pct": 2.5,
+          "recall_top10pct": 0.125,
+          "ef_top10pct": 1.25,
+          "recall_top20pct": 0.125,
+          "ef_top20pct": 0.625
+        },
+        "10.1039/d3fo05406c": {
+          "n_pos": 2,
+          "pu_auroc": 0.5792235047219307,
+          "median_pct": 0.5792235047219308,
+          "mean_pct": 0.5792235047219308,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.1074/jbc.M109.029165": {
+          "n_pos": 7,
+          "pu_auroc": 0.8722966798659763,
+          "median_pct": 0.8944562899786781,
+          "mean_pct": 0.8722966798659763,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 1.0,
+          "ef_top20pct": 5.0
+        },
+        "10.1248/cpb.c16-00293": {
+          "n_pos": 2,
+          "pu_auroc": 0.8953305351521511,
+          "median_pct": 0.8953305351521511,
+          "mean_pct": 0.8953305351521511,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.5,
+          "ef_top10pct": 5.0,
+          "recall_top20pct": 1.0,
+          "ef_top20pct": 5.0
+        },
+        "10.21203/rs.3.rs-11178374/v1": {
+          "n_pos": 1,
+          "pu_auroc": 0.5939139559286464,
+          "median_pct": 0.5939139559286464,
+          "mean_pct": 0.5939139559286464,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        },
+        "10.3390/foods8020043": {
+          "n_pos": 2,
+          "pu_auroc": 0.3667366211962224,
+          "median_pct": 0.36673662119622247,
+          "mean_pct": 0.36673662119622247,
+          "recall_top5pct": 0.0,
+          "ef_top5pct": 0.0,
+          "recall_top10pct": 0.0,
+          "ef_top10pct": 0.0,
+          "recall_top20pct": 0.0,
+          "ef_top20pct": 0.0
+        }
+      }
+    }
+  },
+  "non_gamma_stratum_loso": {
+    "PU_LR_physchem": {
+      "n_pos": 31,
+      "pu_auroc": 0.6062095828763755,
+      "median_pct": 0.7010550996483002,
+      "recall_top5pct": 0.06451612903225806,
+      "ef_top5pct": 1.2903225806451613,
+      "recall_top10pct": 0.0967741935483871,
+      "ef_top10pct": 0.9677419354838709,
+      "recall_top20pct": 0.3225806451612903,
+      "ef_top20pct": 1.6129032258064515
+    },
+    "PU_LR_physchem_per_study": {
+      "10.1002/jsfa.12034": {
+        "n_pos": 5,
+        "pu_auroc": 0.743493552168816,
+        "median_pct": 0.7280187573270809,
+        "mean_pct": 0.743493552168816,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.2,
+        "ef_top20pct": 1.0
+      },
+      "10.1016/j.foodchem.2025.143004": {
+        "n_pos": 3,
+        "pu_auroc": 0.09456819069949203,
+        "median_pct": 0.0984759671746776,
+        "mean_pct": 0.09456819069949197,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.0,
+        "ef_top20pct": 0.0
+      },
+      "10.1021/acs.jafc.2c01688.s001": {
+        "n_pos": 4,
+        "pu_auroc": 0.384232121922626,
+        "median_pct": 0.31242672919109027,
+        "mean_pct": 0.384232121922626,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.0,
+        "ef_top20pct": 0.0
+      },
+      "10.1021/acs.jafc.4c02317": {
+        "n_pos": 6,
+        "pu_auroc": 0.8173114497850723,
+        "median_pct": 0.8270808909730363,
+        "mean_pct": 0.8173114497850723,
+        "recall_top5pct": 0.16666666666666666,
+        "ef_top5pct": 3.333333333333333,
+        "recall_top10pct": 0.16666666666666666,
+        "ef_top10pct": 1.6666666666666665,
+        "recall_top20pct": 0.5,
+        "ef_top20pct": 2.5
+      },
+      "10.1038/s41538-026-01080-3": {
+        "n_pos": 8,
+        "pu_auroc": 0.8102286049237983,
+        "median_pct": 0.8681125439624853,
+        "mean_pct": 0.8102286049237983,
+        "recall_top5pct": 0.125,
+        "ef_top5pct": 2.5,
+        "recall_top10pct": 0.25,
+        "ef_top10pct": 2.5,
+        "recall_top20pct": 0.75,
+        "ef_top20pct": 3.75
+      },
+      "10.1039/d3fo05406c": {
+        "n_pos": 2,
+        "pu_auroc": 0.46131301289566234,
+        "median_pct": 0.46131301289566234,
+        "mean_pct": 0.46131301289566234,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.0,
+        "ef_top20pct": 0.0
+      },
+      "10.21203/rs.3.rs-11178374/v1": {
+        "n_pos": 1,
+        "pu_auroc": 0.3177022274325909,
+        "median_pct": 0.31770222743259086,
+        "mean_pct": 0.31770222743259086,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.0,
+        "ef_top20pct": 0.0
+      },
+      "10.3390/foods8020043": {
+        "n_pos": 2,
+        "pu_auroc": 0.31418522860492376,
+        "median_pct": 0.3141852286049238,
+        "mean_pct": 0.3141852286049238,
+        "recall_top5pct": 0.0,
+        "ef_top5pct": 0.0,
+        "recall_top10pct": 0.0,
+        "ef_top10pct": 0.0,
+        "recall_top20pct": 0.0,
+        "ef_top20pct": 0.0
+      }
+    },
+    "PU_LR_morgan": {
+      "n_pos": 31,
+      "pu_auroc": 0.4449192602957304,
+      "median_pct": 0.39976553341148885,
+      "recall_top5pct": 0.06451612903225806,
+      "ef_top5pct": 1.2903225806451613,
+      "recall_top10pct": 0.0967741935483871,
+      "ef_top10pct": 0.9677419354838709,
+      "recall_top20pct": 0.12903225806451613,
+      "ef_top20pct": 0.6451612903225806
+    }
+  },
+  "orthogonal_validation": {
+    "background_n": 693,
+    "background_median_score": 0.3815125815099076,
+    "groups": {
+      "casr_active_untested_sensory": {
+        "n": 53,
+        "median_score": 0.5379028279037588,
+        "median_pct_vs_bg": 0.8383838383838383,
+        "rank_biserial_auc_vs_bg": 0.7934465953333878,
+        "mwu_p_greater_vs_bg": 5.106398347641688e-13
+      },
+      "abstract_or_patent_sensory_unverified": {
+        "n": 25,
+        "median_score": 0.5055293311927208,
+        "median_pct_vs_bg": 0.7936507936507936,
+        "rank_biserial_auc_vs_bg": 0.7165367965367966,
+        "mwu_p_greater_vs_bg": 0.00011588728221953104
+      },
+      "docking_only_unverified": {
+        "n": 116,
+        "median_score": 0.4676250868602033,
+        "median_pct_vs_bg": 0.7121212121212122,
+        "rank_biserial_auc_vs_bg": 0.6618027566303428,
+        "mwu_p_greater_vs_bg": 1.1780677519384287e-08
+      },
+      "surrogate_other_taste_or_antiox": {
+        "n": 43,
+        "median_score": 0.3823069593285943,
+        "median_pct_vs_bg": 0.5007215007215007,
+        "rank_biserial_auc_vs_bg": 0.49877512668210344,
+        "mwu_p_greater_vs_bg": 0.5109097223778892
+      },
+      "casr_inactive": {
+        "n": 10,
+        "median_score": 0.6174265980958122,
+        "median_pct_vs_bg": 0.8997113997113997,
+        "rank_biserial_auc_vs_bg": 0.8924963924963925,
+        "mwu_p_greater_vs_bg": 9.991715544342983e-06
+      },
+      "conflict_casr_inactive_vs_docking": {
+        "n": 13,
+        "median_score": 0.5835388752609765,
+        "median_pct_vs_bg": 0.8744588744588745,
+        "rank_biserial_auc_vs_bg": 0.8191808191808192,
+        "mwu_p_greater_vs_bg": 3.9698543668144485e-05
+      }
+    },
+    "conditional_sensory_negative_audit": [
+      {
+        "sample_id": "a-EVDRLLKN",
+        "residues": "EVDRLLKN",
+        "sensory_study_doi": "",
+        "pu_score": 0.6509,
+        "pct_vs_bg": 0.9221
+      },
+      {
+        "sample_id": "KO109",
+        "residues": "KEDVPSERY",
+        "sensory_study_doi": "10.1002/jsfa.12034",
+        "pu_score": 0.4584,
+        "pct_vs_bg": 0.697
+      }
+    ]
+  },
+  "candidate_tier_counts": {
+    "Confirmed_Sensory_Cond_Negative": 2,
+    "Confirmed_Sensory_Positive": 49,
+    "Hold_CaSR_Inactive_or_Conflict": 23,
+    "Tier1_DualTrack_HighPriority": 24,
+    "Tier2_CaSR_High_MechanismLead": 203,
+    "Tier2_SensoryPU_High_CheckCaSR": 107,
+    "Tier3_LowerPriority": 596
+  },
+  "top10_unlabeled_candidates": [
+    {
+      "sample_id": "g-EM",
+      "residues": "EM",
+      "gamma_sites": "1",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.6605,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.9837,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "a-II",
+      "residues": "II",
+      "gamma_sites": "",
+      "orthogonal_tag": "other_background",
+      "track_a_casr_prob": 0.7022,
+      "track_a_ad_tanimoto": 0.5714,
+      "track_b_sensory_pct": 0.9722,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "KO128",
+      "residues": "ET",
+      "gamma_sites": "1",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.7589,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.9638,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "g-E[Abu]",
+      "residues": "E[Abu]",
+      "gamma_sites": "1",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.7589,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.9554,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "g-EL",
+      "residues": "EL",
+      "gamma_sites": "1",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.765,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.9523,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "KO144",
+      "residues": "EI",
+      "gamma_sites": "1",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.7589,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.9281,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "g-EP",
+      "residues": "EP",
+      "gamma_sites": "1",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.7787,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.9218,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "a-EC",
+      "residues": "EC",
+      "gamma_sites": "",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.7589,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.9182,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "g-ECF",
+      "residues": "ECF",
+      "gamma_sites": "1",
+      "orthogonal_tag": "other_background",
+      "track_a_casr_prob": 0.6907,
+      "track_a_ad_tanimoto": 0.775,
+      "track_b_sensory_pct": 0.9134,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    },
+    {
+      "sample_id": "KO042",
+      "residues": "EVC",
+      "gamma_sites": "1",
+      "orthogonal_tag": "casr_active_untested_sensory",
+      "track_a_casr_prob": 0.8222,
+      "track_a_ad_tanimoto": 1.0,
+      "track_b_sensory_pct": 0.905,
+      "dual_track_priority_tier": "Tier1_DualTrack_HighPriority"
+    }
+  ]
+}

@@ -1,0 +1,365 @@
+/* Bilingual ZH / EN dictionary for KokumiLei */
+
+window.KOKUMILEI_I18N = {
+  zh: {
+    brandSub: "双轨 Kokumi 肽预测服务器 · hCaSR 机制 + 人体感官 PU",
+    navPredict: "母肽双轨预测",
+    navConjugate: "基团修饰预测",
+    navMethods: "方法与模型",
+    badgeSoon: "规划中",
+
+    inputTitle: "肽序列输入与位点辅助",
+    modeSequence: "肽序列",
+    seqLabel: "输入序列（支持单字母、三字母及 γ-/D- 简写）",
+    pillEditorTitle: "残基位点辅助（点选 γ / D）",
+    btnAllAlpha: "全 α",
+    btnNtermGamma: "N端 γ",
+    btnResetL: "全 L",
+    nonstdLabel: "插入常见非标准残基",
+    examplesLabel: "科研对照示例",
+    exPosRef: "阳性参考",
+    exAlphaCtrl: "α-异构对照",
+    exTier1: "高优候选",
+    exLongNonGamma: "非γ长肽",
+    exCondNeg: "条件阴性",
+
+    smilesNameLabel: "分子名称（选填）",
+    smilesFieldLabel: "异构体 SMILES（支持糖基化、酰化及任意修饰肽）",
+    btnSampleGlyco: "载入 N-葡萄糖基 γ-EVG 示例",
+    btnRunPredict: "运行双轨预测",
+    runningPredict: "正在计算双轨特征与模型...",
+
+    batchTitle: "批量文件预测",
+    batchDesc: "自动识别 sequence / residues、gamma_sites、d_sites 与 smiles 列（单次最多 500 条）。",
+    dropText: "点击选择或拖拽文件到此处",
+    btnRunBatch: "开始批量预测",
+    runningBatch: "正在批量推理...",
+    dlCsvTemplate: "下载 CSV 模板",
+    batchResultTitle: "批量筛选结果",
+    exportXlsx: "导出 Excel",
+    exportCsv: "导出 CSV",
+    thId: "编号",
+    thPeptide: "肽结构",
+    thTier: "综合评级",
+    thCasr: "CaSR 概率",
+    thAd: "适用域",
+    thPu: "感官 PU 分位",
+    allTiers: "全部",
+
+    emptyTitle: "准备就绪 · 等待双轨预测",
+    emptyDesc: "在左侧输入肽序列或切换残基 γ-Glu / D-构型位点，点击「运行双轨预测」即可生成 2D 分子结构与双轨评估评分卡。",
+    mol2dTitle: "2D 分子结构",
+    btnDownloadSvg: "下载 SVG",
+    btnCopySmiles: "复制 SMILES",
+    gammaLegendText: "浅蓝高亮区域为检测到的 γ-谷氨酰连接片段",
+    trackATitle: "hCaSR 受体激活预测 (RBF-SVM)",
+    trackBTitle: "人体感官 Kokumi PU 排序 (RF-Bag)",
+    cutoff065: "参考阈值 0.65",
+    cutoffTop15: "Top 15% 线",
+    puRawLabel: "PU 原始得分",
+    sensorySimLabel: "感官阳性库最高相似度",
+    techDetailsTitle: "展开结构解析与物化描述符详情",
+
+    historyTitle: "历史记录",
+    exportShort: "导出",
+    clearShort: "清空",
+    historyEmpty: "暂无预测记录。运行预测后会自动保存在本地浏览器中。",
+
+    metaFormula: "分子式",
+    metaMw: "分子量 (Da)",
+    metaHeavy: "重原子数",
+    metaLen: "残基长度",
+    metaGamma: "γ-键位点",
+    metaD: "D-构型位点",
+    noneVal: "无",
+    oodLenNotice: "长度 > 5 aa：Track A 将标为超域（仍输出 Track B 感官排序）",
+    inDomainLenNotice: "长度 ≤ 5 aa：处于 Track A hCaSR 典型建模长度范围",
+
+    tiers: {
+      Tier1_DualTrack_HighPriority: {
+        label: "Tier 1 · 双轨高优先",
+        cls: "badge-green",
+        banner: "tier-green",
+        rationale: "人体感官 PU 位列前 15% 且处于 hCaSR 适用域内的高概率活性候选，建议优先开展合成与验证。"
+      },
+      Tier2_SensoryPU_High_CheckCaSR: {
+        label: "Tier 2 · 感官高分（待查受体）",
+        cls: "badge-blue",
+        banner: "tier-blue",
+        rationale: "人体感官 PU 排名前 15%，但 Track A 概率中等或超出 hCaSR 适用域（如长肽/新骨架），建议以感官为主导复核。"
+      },
+      Tier2_CaSR_High_MechanismLead: {
+        label: "Tier 2 · CaSR 机制先导",
+        cls: "badge-amber",
+        banner: "tier-amber",
+        rationale: "处于 hCaSR 适用域内且预测激活概率 ≥ 0.65，具备较强受体机制线索，建议验证人体感官厚味终点。"
+      },
+      Tier3_LowerPriority: {
+        label: "Tier 3 · 较低优先",
+        cls: "badge-slate",
+        banner: "tier-slate",
+        rationale: "未同时达到双轨高优阈值，可作为对照或次级筛选序列。"
+      },
+      Hold_CaSR_Inactive_or_Conflict: {
+        label: "Hold · 实测无活性或存在冲突",
+        cls: "badge-red",
+        banner: "tier-red",
+        rationale: "命中审计库中实测 hCaSR 无活性或跨体系冲突记录，在未明确感官终点前不建议优先投入。"
+      },
+      Confirmed_Sensory_Positive: {
+        label: "已核参考 · 人体感官阳性",
+        cls: "badge-green",
+        banner: "tier-green",
+        rationale: "该分子精确命中全文核实的人体感官 kokumi 阳性文献记录（下方仍保留模型原始双轨输出供比对）。"
+      },
+      Confirmed_Sensory_Cond_Negative: {
+        label: "已核参考 · 条件性感官阴性",
+        cls: "badge-red",
+        banner: "tier-red",
+        rationale: "该分子命中全文核实的条件性无 kokumi 感官记录（留出审计对照），请注意单剂量与基质掩盖条件。"
+      }
+    },
+
+    adStatus: {
+      in_casr_training_data: {
+        label: "域内 · 命中 hCaSR 实测库",
+        explain: "该异构体存在于 Track A 实测训练集中（Tanimoto = 1.00），受体预测具有直接结构参照。"
+      },
+      in_domain: {
+        label: "域内高可信（In-Domain）",
+        explain: "满足 Tanimoto ≥ 0.55 且长度 ≤ 5 aa，与已知 hCaSR 实测肽化学空间高度覆盖。"
+      },
+      borderline_similarity: {
+        label: "边界相似（谨慎参考）",
+        explain: "长度符合范围，但最高手性 Morgan Tanimoto 介于 0.40–0.55，存在一定骨架外推风险。"
+      },
+      out_of_domain_length: {
+        label: "超出 hCaSR 适用域（长度 > 5）",
+        explain: "Track A 实测集几乎全部为 2–5 肽，长肽的 hCaSR 概率仅供参考，建议主要依据 Track B 感官排序。"
+      },
+      out_of_domain_similarity: {
+        label: "超出 hCaSR 适用域（低结构相似）",
+        explain: "最高 Tanimoto < 0.40，与现有 hCaSR 实测化学空间差异显著，切勿盲目外推受体概率。"
+      }
+    },
+
+    evidence: {
+      confirmed_sensory_positive: "文献库命中：全文人体感官阳性",
+      conditional_sensory_negative: "文献库命中：条件性感官阴性",
+      casr_active_tested: "文献库命中：实测 hCaSR 活性（感官待核）",
+      casr_inactive_tested: "文献库命中：实测 hCaSR 无活性",
+      inter_assay_casr_conflict: "文献库命中：hCaSR 跨体系冲突",
+      abstract_or_patent_unverified: "文献库命中：摘要/专利线索（全文待核）",
+      unlabeled_library_member: "文献库命中：未标注背景/候选库成员"
+    },
+
+    roadmapPill: "v0.2 模块架构预留 · 糖基化与其他基团修饰",
+    conjTitle: "修饰肽（糖基化 / 酚酸 / 酰基等）厚味变化与多活性预测",
+    conjLead: "本页面预留为未来基团偶联与修饰肽专属工作台。系统将以规范手性 Isomeric SMILES 与 InChIKey 为唯一主键，显式区分肽端接入位置、基团端点及开闭环构型，评估修饰后的 ΔCaSR、ΔKokumi 与新增生物活性。",
+    btnTryGlycoNow: "在当前双轨工作台中用 SMILES 试测糖基化肽 →",
+    conjAxesTitle: "三大核心化学建模维度",
+    conjEndpointsTitle: "规划预测终点（配对 Δ 变化 + 新增功能活性）",
+    conjNoteTitle: "架构扩展说明",
+
+    methodsTitle: "双轨建模框架、验证基准与适用边界",
+    methodsLead: "KokumiLei 将「hCaSR 受体激活机理（Track A）」与「人体感官厚味 PU 排序（Track B）」严格解耦，共享 SMILES 原生 535 维特征（23 维 RDKit 理化与官能团 SMARTS + 512 维手性 Morgan 指纹）及 Tanimoto 适用域门控。",
+    mTrackATitle: "纯实测 hCaSR 活性模型（RBF-SVM）",
+    mTrackADesc: "基于 92 个无跨体系冲突的实测 hCaSR 化学体（58 阳性 / 34 阴性，81 个序列组），经外层 5 折 / 内层 4 折嵌套分组交叉验证评估，并在独立实验室（Yamamoto 2020）多谷氨酰系列上复现定量效价单调趋势（Spearman ρ = 1.000）。",
+    mTrackBTitle: "人体感官 Kokumi PU 排序（PU-Bagging RF）",
+    mTrackBDesc: "基于跨 11 项独立研究的 49 条全文核实人体感官阳性与 953 条未标注背景肽做 PU-Bagging，经留一研究交叉验证（LOSO）与正交盲验检验：未见 CaSR 活性肽中位分位达 83.8%，其他味型/抗氧化对照精准落在 50.1%（无虚高偏倚）。",
+    adRuleTitle: "适用域（Applicability Domain）与分级门控标准",
+    thRuleItem: "分级 / 状态",
+    thRuleCond: "判定条件",
+    thRuleGuide: "实验建议",
+    citeTitle: "使用边界与引用说明",
+    copyBibtex: "复制引用",
+    limitationsText: "局限提示：Track A 训练集以 2–5 肽为主，长度 > 5 或 Tanimoto < 0.55 的肽会自动触发适用域红/黄警示，请勿盲目外推受体概率；人体感官阴性样本仍稀缺，任何高优先候选均应经感官评价或 hCaSR 细胞实验复核。",
+    footerLeft: "KokumiLei · SMILES 原生双轨 Kokumi 肽预测服务器",
+
+    toastCopiedSmiles: "已复制标准化 SMILES",
+    toastCopiedBibtex: "已复制 BibTeX 引用",
+    toastDownloadedSvg: "已下载 2D 分子结构 SVG",
+    toastHistoryCleared: "已清空历史记录"
+  },
+
+  en: {
+    brandSub: "Dual-Track Kokumi Peptide Prediction Server · hCaSR + Human Sensory PU",
+    navPredict: "Dual-Track Predict",
+    navConjugate: "Modified Peptides",
+    navMethods: "Methods & AD",
+    badgeSoon: "Roadmap",
+
+    inputTitle: "Peptide Sequence Builder",
+    modeSequence: "Sequence",
+    seqLabel: "Sequence (1-letter, 3-letter, or γ-/D- shorthand)",
+    pillEditorTitle: "Residue Helper (toggle γ / D)",
+    btnAllAlpha: "All α",
+    btnNtermGamma: "N-term γ",
+    btnResetL: "All L",
+    nonstdLabel: "Insert Nonstandard Residue",
+    examplesLabel: "Curated Benchmark Examples",
+    exPosRef: "Pos Ref",
+    exAlphaCtrl: "α-Isomer",
+    exTier1: "Tier 1 Lead",
+    exLongNonGamma: "Non-γ Long",
+    exCondNeg: "Cond. Neg",
+
+    smilesNameLabel: "Molecule Name (optional)",
+    smilesFieldLabel: "Isomeric SMILES (supports glycosylated or modified peptides)",
+    btnSampleGlyco: "Load N-Glucosylated γ-EVG Example",
+    btnRunPredict: "Run Dual-Track Prediction",
+    runningPredict: "Computing features & dual-track scores...",
+
+    batchTitle: "Batch File Screening",
+    batchDesc: "Auto-detects sequence/residues, gamma_sites, d_sites, and smiles columns (max 500 rows).",
+    dropText: "Click to browse or drag & drop file here",
+    btnRunBatch: "Run Batch Screening",
+    runningBatch: "Running batch inference...",
+    dlCsvTemplate: "CSV Template",
+    batchResultTitle: "Batch Screening Results",
+    exportXlsx: "Export Excel",
+    exportCsv: "Export CSV",
+    thId: "ID",
+    thPeptide: "Peptide",
+    thTier: "Priority Tier",
+    thCasr: "CaSR Prob",
+    thAd: "AD Status",
+    thPu: "Sensory PU",
+    allTiers: "All",
+
+    emptyTitle: "Ready for Dual-Track Prediction",
+    emptyDesc: "Enter a peptide sequence on the left or toggle residue γ-Glu / D-sites, then click Run Dual-Track Prediction to inspect the 2D structure and dual-track scorecard.",
+    mol2dTitle: "2D Molecular Structure",
+    btnDownloadSvg: "Download SVG",
+    btnCopySmiles: "Copy SMILES",
+    gammaLegendText: "Soft navy highlight marks detected γ-glutamyl linkage motif",
+    trackATitle: "hCaSR Receptor Activation (RBF-SVM)",
+    trackBTitle: "Human Sensory Kokumi PU Rank (RF-Bag)",
+    cutoff065: "Cutoff 0.65",
+    cutoffTop15: "Top 15% Line",
+    puRawLabel: "Raw PU Score",
+    sensorySimLabel: "Max Tanimoto vs. Sensory Pos",
+    techDetailsTitle: "Expand Structure & Physicochemical Descriptor Details",
+
+    historyTitle: "History",
+    exportShort: "Export",
+    clearShort: "Clear",
+    historyEmpty: "No predictions yet. Single predictions are saved locally in your browser.",
+
+    metaFormula: "Formula",
+    metaMw: "MW (Da)",
+    metaHeavy: "Heavy Atoms",
+    metaLen: "Length",
+    metaGamma: "γ-Sites",
+    metaD: "D-Sites",
+    noneVal: "None",
+    oodLenNotice: "Length > 5 aa: Track A flagged Out-of-Domain (rely primarily on Track B)",
+    inDomainLenNotice: "Length ≤ 5 aa: within typical Track A hCaSR modeling range",
+
+    tiers: {
+      Tier1_DualTrack_HighPriority: {
+        label: "Tier 1 · Dual-Track High Priority",
+        cls: "badge-green",
+        banner: "tier-green",
+        rationale: "Top-15% human sensory PU rank combined with high in-domain hCaSR probability (≥ 0.65). Recommended for priority validation."
+      },
+      Tier2_SensoryPU_High_CheckCaSR: {
+        label: "Tier 2 · High Sensory PU (Check CaSR)",
+        cls: "badge-blue",
+        banner: "tier-blue",
+        rationale: "Top-15% sensory PU rank, while Track A is out-of-domain (e.g., long non-γ peptide) or moderate. Prioritize sensory verification."
+      },
+      Tier2_CaSR_High_MechanismLead: {
+        label: "Tier 2 · CaSR Mechanism Lead",
+        cls: "badge-amber",
+        banner: "tier-amber",
+        rationale: "High in-domain hCaSR probability (≥ 0.65) providing a receptor mechanism lead; verify human sensory kokumi endpoint."
+      },
+      Tier3_LowerPriority: {
+        label: "Tier 3 · Lower Priority",
+        cls: "badge-slate",
+        banner: "tier-slate",
+        rationale: "Below primary Track A and Track B prioritization cutoffs."
+      },
+      Hold_CaSR_Inactive_or_Conflict: {
+        label: "Hold · CaSR Inactive or Conflict",
+        cls: "badge-red",
+        banner: "tier-red",
+        rationale: "Matches an experimentally hCaSR-inactive or inter-assay conflicting record in the audited registry."
+      },
+      Confirmed_Sensory_Positive: {
+        label: "Curated Ref · Confirmed Sensory Positive",
+        cls: "badge-green",
+        banner: "tier-green",
+        rationale: "Exact match to a full-text confirmed human sensory kokumi positive (model scores retained below for reference)."
+      },
+      Confirmed_Sensory_Cond_Negative: {
+        label: "Curated Ref · Conditional Sensory Negative",
+        cls: "badge-red",
+        banner: "tier-red",
+        rationale: "Exact match to a full-text conditional no-kokumi record (held-out audit negative; note dose and matrix caveats)."
+      }
+    },
+
+    adStatus: {
+      in_casr_training_data: {
+        label: "In-Domain · In hCaSR Training Set",
+        explain: "Exact isomeric match in the curated Track A hCaSR assay dataset (Tanimoto = 1.00)."
+      },
+      in_domain: {
+        label: "In-Domain (High Confidence)",
+        explain: "Satisfies Tanimoto ≥ 0.55 and residue length ≤ 5 aa relative to experimental hCaSR peptides."
+      },
+      borderline_similarity: {
+        label: "Borderline Similarity (Caution)",
+        explain: "Length is within range, but max chiral Morgan Tanimoto lies in 0.40–0.55; treat receptor probability cautiously."
+      },
+      out_of_domain_length: {
+        label: "Out-of-Domain (Length > 5 aa)",
+        explain: "Track A hCaSR assays cover 2–5 aa peptides; do not extrapolate receptor probability to long peptides—use Track B."
+      },
+      out_of_domain_similarity: {
+        label: "Out-of-Domain (Low Similarity)",
+        explain: "Max Tanimoto < 0.40 vs. hCaSR training chemistry; avoid blind extrapolation on Track A."
+      }
+    },
+
+    evidence: {
+      confirmed_sensory_positive: "Curated DB: Full-Text Human Sensory Positive",
+      conditional_sensory_negative: "Curated DB: Conditional Sensory Negative",
+      casr_active_tested: "Curated DB: Experimental hCaSR Active",
+      casr_inactive_tested: "Curated DB: Experimental hCaSR Inactive",
+      inter_assay_casr_conflict: "Curated DB: Inter-Assay hCaSR Conflict",
+      abstract_or_patent_unverified: "Curated DB: Abstract/Patent Clue (Unverified)",
+      unlabeled_library_member: "Curated DB: Unlabeled Reference Library Peptide"
+    },
+
+    roadmapPill: "v0.2 MODULE ARCHITECTURE · GLYCOSYLATION & CONJUGATION",
+    conjTitle: "Modified & Conjugated Peptides (ΔKokumi, ΔCaSR & Multi-Activity)",
+    conjLead: "Reserved workspace for upcoming peptide-group conjugation models. Uses canonical Isomeric SMILES and InChIKey to explicitly encode attachment site, modifier linkage, and open-chain vs. cyclic stereochemistry.",
+    btnTryGlycoNow: "Test a Glycosylated Peptide SMILES in Dual-Track Predict →",
+    conjAxesTitle: "Three Core Chemical Modeling Axes",
+    conjEndpointsTitle: "Planned Prediction Endpoints (Paired Δ + Bioactivity Gain)",
+    conjNoteTitle: "Modular Extension Note",
+
+    methodsTitle: "Dual-Track Methodology, Validation & Applicability Domain",
+    methodsLead: "KokumiLei strictly decouples hCaSR receptor activation (Track A) from human sensory kokumi PU ranking (Track B), sharing SMILES-native 535-dim descriptors (23 RDKit physchem/SMARTS + 512 chiral Morgan bits) and Tanimoto AD gating.",
+    mTrackATitle: "Pure Experimental hCaSR Model (RBF-SVM)",
+    mTrackADesc: "Trained on 92 conflict-free assayed hCaSR chemical entities (58 active / 34 inactive, 81 sequence groups), validated via 5×4 nested grouped CV and independent-lab external testing (Yamamoto 2020 poly-γ-Glu potency Spearman ρ = 1.000).",
+    mTrackBTitle: "Human Sensory Kokumi PU Ranking (PU-Bagging RF)",
+    mTrackBDesc: "Trained on 49 full-text human sensory positives across 11 independent studies and 953 unlabeled background peptides. Leave-One-Study-Out CV and orthogonal blind validation confirm 83.8% median percentile for unseen CaSR-active peptides vs. 50.1% neutral median for other-taste controls.",
+    adRuleTitle: "Applicability Domain & Dual-Track Tiering Criteria",
+    thRuleItem: "Tier / Status",
+    thRuleCond: "Quantitative Rule",
+    thRuleGuide: "Experimental Guidance",
+    citeTitle: "Scope Limitations & Citation",
+    copyBibtex: "Copy BibTeX",
+    limitationsText: "Scope note: Track A training data predominantly covers 2–5 aa peptides; queries with length > 5 or Tanimoto < 0.55 trigger amber/red AD warnings and must not be blindly extrapolated. Human sensory negatives remain scarce; experimentally verify top candidates.",
+    footerLeft: "KokumiLei · SMILES-Native Dual-Track Kokumi Peptide Server",
+
+    toastCopiedSmiles: "Canonical SMILES copied to clipboard",
+    toastCopiedBibtex: "BibTeX citation copied",
+    toastDownloadedSvg: "Downloaded 2D molecular SVG",
+    toastHistoryCleared: "Prediction history cleared"
+  }
+};

@@ -1,0 +1,137 @@
+---
+title: KokumiLei
+emoji: 🧪
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+---
+
+# KokumiLei — Dual-Track Kokumi Peptide Prediction Server
+
+**双轨 Kokumi 肽在线预测服务器与本地脚本工具（Track A hCaSR 激活机理 + Track B 人体感官 PU 排序）**
+
+[English](#overview) · [中文说明](#中文简介)
+
+---
+
+## Overview
+
+**KokumiLei** is an open-source, SMILES-native web server and CLI screening tool built on a **Dual-Track Kokumi Peptide Modeling Framework** that strictly decouples receptor mechanism from human sensory perception:
+
+- **Track A (`hCaSR` Receptor Activation — RBF-SVM)**: Trained on **92** conflict-free experimentally assayed hCaSR chemical entities (58 active / 34 inactive, 81 sequence groups) using **535-dim SMILES-native features** (23 RDKit physicochemical & functional-group SMARTS descriptors + 512-bit chiral Morgan fingerprints). Nested grouped CV: **AP = 0.853**, **AUROC = 0.841**, **MCC = 0.531**; blind external lab validation (Yamamoto 2020 poly-γ-Glu series): **Spearman ρ = 1.000**.
+- **Track B (Human Sensory Kokumi Ranking — PU-Bagging RF)**: Trained on **49** full-text confirmed human sensory positives across **11 independent studies** and **953** unlabeled background peptides via Positive-Unlabeled Bagging. Leave-One-Study-Out CV: **PU-AUROC = 0.617** (γ-peptides `0.701`, non-γ peptides `0.568`); orthogonal blind validation places unseen CaSR-active peptides at **83.8%** median percentile while other-taste controls remain neutral at **50.1%**.
+- **Applicability Domain (AD) Gating & Curated Evidence Registry**: Every prediction reports chiral-Morgan **Max Tanimoto** similarity with a three-state traffic light (`In-Domain` / `Borderline` / `Out-of-Domain`) and automatically flags exact matches against curated literature positives, conditional sensory negatives, or experimentally hCaSR-inactive/conflicting peptides.
+
+### Key Features
+
+- **Interactive Peptide Sequence Builder**: Supports 1-letter, 3-letter IUPAC, shorthand (`γ-EVG`, `g-EEEY`, `GSH`, `g-dE-V-G`), and curated nonstandard residues (`[Nva]`, `[Abu]`, `[Orn]`, `[β-Ala]`, `[Cys(SMe)]`, `[Val-NH2]`), with per-residue click toggles for **α/γ-Glu linkages** and **L/D stereoisomers**, plus direct **SMILES mode** for glycosylated or chemically modified peptides.
+- **Publication-Grade 2D Structure SVG**: Real-time RDKit 2D molecular rendering with stereo wedges and highlighted γ-glutamyl motifs, downloadable as SVG.
+- **Collapsible Batch Screening**: Upload `.csv`, `.xlsx`, `.txt`, or `.fasta` (up to 500 peptides per batch), filter by Dual-Track Priority Tier, click any row to inspect its 2D structure and scorecard, and export color-coded Excel (`.xlsx`) or CSV.
+- **Multi-Page Modular Architecture**: Includes browser-persisted prediction history, a Methods & Validation page, and a reserved `v0.2` modular slot (`routers/conjugate.py`) for upcoming glycosylated / group-conjugated peptide prediction (`ΔKokumi`, `ΔCaSR`, and multi-bioactivity).
+- **Bilingual UI (中文 / EN)**: Instant client-side language switching.
+
+---
+
+## Quick Start (Local Web Server & CLI)
+
+### 1. Install Dependencies (Python 3.11+)
+
+```bash
+git clone https://github.com/LeoHuang416/KokumiLei.git
+cd KokumiLei
+pip install -r requirements.txt
+```
+
+### 2. Launch Local Web Server
+
+```bash
+python app.py
+```
+
+Your browser will automatically open at `http://127.0.0.1:8000` (pass `--port 8080` or `--no-browser` if needed).
+
+> **Cross-version note**: Pre-packaged `.joblib` files are included in `models/`. If your local `scikit-learn` version differs from the build environment, `KokumiLei` automatically rebuilds deterministic models from `data/` in ~1 second on startup (or run `python models/refit_models.py` manually).
+
+### 3. Command-Line Batch Script
+
+```bash
+# Single peptide prediction (JSON output)
+python predict_cli.py --seq "γ-EVG"
+python predict_cli.py --seq "EEEY" --gamma 1,2,3
+
+# Direct SMILES (e.g., glycosylated peptide)
+python predict_cli.py --smiles "CC(C)[C@H](NC(=O)CC[C@H](NC1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O)C(=O)O)C(=O)NCC(=O)O"
+
+# Batch file screening -> styled Excel report
+python predict_cli.py --input data/sample_batch.csv --output predictions.xlsx
+```
+
+### 4. REST API Endpoints
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/api/parse` | Parse peptide shorthand or SMILES into canonical stereochemical metadata |
+| `POST` | `/api/predict` | Single-molecule Dual-Track prediction + 2D RDKit SVG |
+| `POST` | `/api/batch` | Multipart upload (`.csv`/`.xlsx`/`.txt`/`.fasta`) batch prediction |
+| `POST` | `/api/export` | Export prediction payload to styled `.xlsx` or `.csv` |
+| `GET` | `/api/methods` | Verified nested CV / LOSO metrics and AD thresholds |
+| `GET` | `/api/conjugate/roadmap` | Reserved v0.2 modified/glycosylated peptide module contract |
+
+---
+
+## Free Online Deployment (Hugging Face Spaces / Render)
+
+This repository includes a Hugging Face Spaces YAML header in `README.md` and a ready-to-build `Dockerfile` (port `7860`):
+
+1. **Hugging Face Spaces (Recommended, Free 2 vCPU / 16 GB RAM)**:
+   - Create a new Space → choose **Docker (Blank)** → connect/sync this GitHub repository (or push directly to the Space remote).
+   - Spaces builds the Docker image, deterministically fits models inside the container, and serves the public HTTPS app automatically.
+2. **Render**:
+   - Create a new **Web Service** → link this GitHub repo → select **Docker** runtime → deploy.
+
+---
+
+## Repository Structure
+
+```text
+KokumiLei/
+├── app.py                  # FastAPI web server & local launcher
+├── predict_cli.py          # Standalone CLI prediction script
+├── Dockerfile              # Ready for Hugging Face Spaces / Render
+├── requirements.txt
+├── core/
+│   ├── features.py         # 23 RDKit physchem/SMARTS + 512 chiral Morgan + Tanimoto AD
+│   ├── peptide_parser.py   # Stereochemical peptide sequence -> Isomeric SMILES builder
+│   ├── predictor.py        # Dual-Track inference engine, evidence lookup & 2D SVG renderer
+│   └── batch_io.py         # CSV/XLSX/TXT/FASTA ingestion & styled Excel/CSV export
+├── routers/
+│   ├── dual_track.py       # Active Dual-Track API endpoints
+│   └── conjugate.py        # Reserved v0.2 router for glycosylated/modified peptides
+├── models/
+│   ├── casr_model.joblib
+│   ├── sensory_pu_model.joblib
+│   └── refit_models.py     # Deterministic cross-version model refit script
+├── data/                   # Audited open datasets, evaluation JSONs & batch template
+└── web/                    # Zero-build bilingual academic multi-column frontend
+```
+
+---
+
+## 中文简介
+
+**KokumiLei** 是面向厚味（Kokumi）肽筛选的双轨预测网页与命令行脚本工具：
+
+- **轨道 A（Track A｜纯实测 hCaSR 激活预测，RBF-SVM）**：基于 92 条无跨体系冲突的实测 hCaSR 化学体，采用 535 维 SMILES 原生特征，嵌套分组交叉验证 AP = 0.853、AUROC = 0.841。
+- **轨道 B（Track B｜人体感官 Kokumi PU 排序，PU-Bagging RF）**：基于跨 11 项独立研究的 49 条全文人体感官阳性与 953 条未标注背景肽，严格留一研究验证（LOSO）评估候选富集度。
+- **核心交互特性**：
+  - 精细肽序列位点辅助器：支持点击残基一键切换 **α / γ-谷氨酰键** 与 **L / D 立体构型**，支持常用非标准残基及 SMILES 直接输入；
+  - 双轨评分卡内嵌 **RDKit 2D 矢量分子结构图（SVG）**、三色 Tanimoto 适用域警示灯与文献证据库自动比对；
+  - 折叠式批量文件上传（`.csv`/`.xlsx`/`.txt`/`.fasta`）+ 分级导出 Excel/CSV + 浏览器本地历史记录；
+  - 多页面导航预留 `v0.2` 糖基化/其他基团偶联预测模块接口；支持一键中/英文切换。
+
+## Scope & License
+
+- **Code**: MIT License.
+- **Curated Data Provenance**: Derived from public peer-reviewed literature and open supplementary datasets (including CC BY-NC 4.0 sources; see DOIs inside `data/casr_clean.csv` and `data/sensory_pu_corpus.csv`).
+- **Scientific Caveat**: Track A covers primarily 2–5 aa peptides; predictions flagged `Out-of-Domain` (`len > 5` or `Tanimoto < 0.55`) must not be blindly extrapolated. Experimental sensory and/or hCaSR verification is always required before downstream conclusions.
