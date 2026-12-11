@@ -20,7 +20,7 @@ app_port: 7860
 **KokumiLei** is an open-source, SMILES-native web server and CLI screening tool built on a **Dual-Track Kokumi Peptide Modeling Framework** that strictly decouples receptor mechanism from human sensory perception:
 
 - **Track A (`hCaSR` Receptor Activation — RBF-SVM)**: Trained on **92** conflict-free experimentally assayed hCaSR chemical entities (58 active / 34 inactive, 81 sequence groups) using **535-dim SMILES-native features** (23 RDKit physicochemical & functional-group SMARTS descriptors + 512-bit chiral Morgan fingerprints). Nested grouped CV: **AP = 0.853**, **AUROC = 0.841**, **MCC = 0.531**; blind external lab validation (Yamamoto 2020 poly-γ-Glu series): **Spearman ρ = 1.000**.
-- **Track B (Human Sensory Kokumi Ranking — PU-Bagging RF)**: Trained on **49** full-text confirmed human sensory positives across **11 independent studies** and **953** unlabeled background peptides via Positive-Unlabeled Bagging. Leave-One-Study-Out CV: **PU-AUROC = 0.617** (γ-peptides `0.701`, non-γ peptides `0.568`); orthogonal blind validation places unseen CaSR-active peptides at **83.8%** median percentile while other-taste controls remain neutral at **50.1%**.
+- **Track B (Human Sensory Kokumi Ranking — PU-Bagging RF)**: Trained on **61** full-text confirmed human sensory positives across **13 independent studies** (24 γ-peptides / 37 non-γ peptides; incorporating matured Gouda cheese, overfermented cocoa, enzyme-modified butter, and *Agaricus bisporus* full texts) and **940** unlabeled background peptides via Positive-Unlabeled Bagging, with **6** single-peptide conditional sensory negatives across **3 independent studies** held out for zero-pseudo-negative auditing. Leave-One-Study-Out CV: **PU-AUROC = 0.617**, **EF@10% = 2.5×** (γ-peptides `0.842`, non-γ peptides `0.471`); orthogonal blind validation places unseen CaSR-active peptides at **84.3%** median percentile while other-taste controls stay suppressed at **41.6%**.
 - **Applicability Domain (AD) Gating & Curated Evidence Registry**: Every prediction reports chiral-Morgan **Max Tanimoto** similarity with a three-state traffic light (`In-Domain` / `Borderline` / `Out-of-Domain`) and automatically flags exact matches against curated literature positives, conditional sensory negatives, or experimentally hCaSR-inactive/conflicting peptides.
 
 ### Key Features
@@ -123,7 +123,7 @@ KokumiLei/
 **KokumiLei** 是面向厚味（Kokumi）肽筛选的双轨预测网页与命令行脚本工具：
 
 - **轨道 A（Track A｜纯实测 hCaSR 激活预测，RBF-SVM）**：基于 92 条无跨体系冲突的实测 hCaSR 化学体，采用 535 维 SMILES 原生特征，嵌套分组交叉验证 AP = 0.853、AUROC = 0.841。
-- **轨道 B（Track B｜人体感官 Kokumi PU 排序，PU-Bagging RF）**：基于跨 11 项独立研究的 49 条全文人体感官阳性与 953 条未标注背景肽，严格留一研究验证（LOSO）评估候选富集度。
+- **轨道 B（Track B｜人体感官 Kokumi PU 排序，PU-Bagging RF）**：基于跨 **13 项独立研究**的 **61 条全文人体感官阳性**（24 条 γ-肽 + 37 条非 γ-肽，含高达奶酪、过发酵可可豆、酶改性黄油与双孢蘑菇全文核验）与 **940 条未标注背景肽**（另留出 3 项研究的 6 条单肽条件性感官阴性做零伪阴性审计），严格留一研究验证（LOSO）Top-10% 富集达 **2.5×**。
 - **核心交互特性**：
   - 精细肽序列位点辅助器：支持点击残基一键切换 **α / γ-谷氨酰键** 与 **L / D 立体构型**，支持常用非标准残基及 SMILES 直接输入；
   - 双轨评分卡内嵌 **RDKit 2D 矢量分子结构图（SVG）**、三色 Tanimoto 适用域警示灯与文献证据库自动比对；

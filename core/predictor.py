@@ -126,7 +126,7 @@ class DualTrackPredictor:
         _, _, self.sensory_pos_fps = extract_features(self.track_b["pos_smiles"])
         self.sensory_pos_smiles_set = {canonical_smiles(s) for s in self.track_b["pos_smiles"]}
 
-        # Exact unlabeled background OOB reference distribution (n=953) for percentile calibration
+        # Exact unlabeled background OOB reference distribution (n=940) for percentile calibration
         self.u_ref = self._load_background_pu_distribution()
 
         # Curated evidence exact-match registry keyed by canonical isomeric SMILES
@@ -180,7 +180,7 @@ class DualTrackPredictor:
     def _load_evidence_registry(self) -> dict[str, dict[str, Any]]:
         reg: dict[str, dict[str, Any]] = {}
 
-        # 1. Sensory PU corpus (1004 curated entities)
+        # 1. Sensory PU corpus (curated entities: 61 pos + 6 cond neg + 940 unlabeled)
         with (DATA_DIR / "sensory_pu_corpus.csv").open("r", encoding="utf-8-sig", newline="") as f:
             for r in csv.DictReader(f):
                 smi = canonical_smiles(r["isomeric_smiles"])
@@ -278,7 +278,7 @@ class DualTrackPredictor:
                 "model": win_b_name,
                 "n_pos": self.track_b["n_pos"],
                 "n_unlabeled": self.track_b["n_unlabeled"],
-                "n_studies": len(win_b.get("per_study", {})) or 11,
+                "n_studies": len(win_b.get("per_study", {})) or 13,
                 "overall_auroc": round(float(win_b.get("overall", {}).get("pu_auroc", 0.0)), 3),
                 "gamma_auroc": round(float(win_b.get("gamma_only", {}).get("pu_auroc", 0.0)), 3),
                 "non_gamma_auroc": round(float(win_b.get("non_gamma_only", {}).get("pu_auroc", 0.0)), 3),
@@ -288,7 +288,10 @@ class DualTrackPredictor:
                     float(ortho.get("casr_active_untested_sensory", {}).get("median_pct_vs_bg", 0.0)) * 100, 1
                 ),
                 "orthogonal_other_taste_pct": round(
-                    float(ortho.get("other_taste_or_bioactive_control", {}).get("median_pct_vs_bg", 0.0)) * 100, 1
+                    float(
+                        (ortho.get("surrogate_other_taste_or_antiox") or ortho.get("other_taste_or_bioactive_control") or {})
+                        .get("median_pct_vs_bg", 0.0)
+                    ) * 100, 1
                 ),
             },
             "thresholds": {
