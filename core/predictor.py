@@ -30,6 +30,7 @@ MODELS_DIR = ROOT / "models"
 
 # Track A & B decision thresholds (matching dual_track/run_track_b_sensory_pu.py)
 CASR_PROB_THRESHOLD = 0.65
+CASR_BORDERLINE_PROB_THRESHOLD = 0.78  # Stricter prob cutoff (above RBF-SVM far-field asymptote ~0.74) for amber AD
 CASR_AD_TANIMOTO_IN_DOMAIN = 0.55
 CASR_AD_TANIMOTO_BORDERLINE = 0.40
 CASR_AD_MAX_RESIDUES = 5
@@ -296,6 +297,7 @@ class DualTrackPredictor:
             },
             "thresholds": {
                 "casr_prob_high": CASR_PROB_THRESHOLD,
+                "casr_borderline_prob_high": CASR_BORDERLINE_PROB_THRESHOLD,
                 "casr_ad_tanimoto_green": CASR_AD_TANIMOTO_IN_DOMAIN,
                 "casr_ad_tanimoto_amber": CASR_AD_TANIMOTO_BORDERLINE,
                 "casr_ad_max_residues": CASR_AD_MAX_RESIDUES,
@@ -394,6 +396,7 @@ class DualTrackPredictor:
                 else parsed.mol_wt <= CASR_AD_MAX_MW_SMILES
             )
             in_casr_domain = (ad_a >= CASR_AD_TANIMOTO_IN_DOMAIN) and len_ok
+            in_casr_borderline = (CASR_AD_TANIMOTO_BORDERLINE <= ad_a < CASR_AD_TANIMOTO_IN_DOMAIN) and len_ok
 
             if in_casr_train:
                 ad_light = "green"
@@ -401,7 +404,7 @@ class DualTrackPredictor:
             elif in_casr_domain:
                 ad_light = "green"
                 ad_code = "in_domain"
-            elif (ad_a >= CASR_AD_TANIMOTO_BORDERLINE) and len_ok:
+            elif in_casr_borderline:
                 ad_light = "amber"
                 ad_code = "borderline_similarity"
             elif not len_ok:
@@ -427,6 +430,8 @@ class DualTrackPredictor:
                 tier = "Tier2_SensoryPU_High_CheckCaSR"
             elif c_prob >= CASR_PROB_THRESHOLD and in_casr_domain:
                 tier = "Tier2_CaSR_High_MechanismLead"
+            elif c_prob >= CASR_BORDERLINE_PROB_THRESHOLD and in_casr_borderline:
+                tier = "Tier2_BorderlineAD_CaSR_Lead"
             else:
                 tier = "Tier3_LowerPriority"
 

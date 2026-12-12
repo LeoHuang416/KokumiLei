@@ -319,8 +319,15 @@ function renderScorecard(pred) {
     evBadge.textContent = `${d.evidence[ev.code]}${ev.sample_id ? ` (${ev.sample_id})` : ""}`;
     if (ev.dois && ev.dois.length > 0) {
       evLinks.classList.remove("hidden");
-      evLinks.innerHTML = `<span>DOI:</span>` + ev.dois.map((raw) => {
-        const href = raw.startsWith("http") ? raw : `https://doi.org/${raw}`;
+      const hasPatent = ev.dois.some((raw) => /^(US|EP|WO|JP|CN)\d+/i.test(raw));
+      const refLbl = hasPatent ? (state.lang === "zh" ? "文献/专利:" : "Ref:") : "DOI:";
+      evLinks.innerHTML = `<span>${refLbl}</span>` + ev.dois.map((raw) => {
+        const isPatent = /^(US|EP|WO|JP|CN)\d+/i.test(raw);
+        const href = raw.startsWith("http")
+          ? raw
+          : isPatent
+            ? `https://patents.google.com/patent/${raw}`
+            : `https://doi.org/${raw}`;
         const short = raw.replace(/^https?:\/\//, "").slice(0, 42);
         return `<a class="doi-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(short)}</a>`;
       }).join("");
@@ -630,6 +637,7 @@ function renderHistoryList() {
     const dotMap = {
       "tier-green": "dot-green",
       "tier-amber": "dot-amber",
+      "tier-orange": "dot-amber",
       "tier-red": "dot-red",
       "tier-blue": "dot-green",
       "tier-slate": "dot-amber",
@@ -774,16 +782,18 @@ function renderMethodsPage() {
   const rules = isZh
     ? [
         ["🟢 域内高可信", "Tanimoto ≥ 0.55 且残基长度 ≤ 5", "Track A 受体概率可信度高，可与 Track B 联合划定 Tier 1"],
-        ["🟡 边界相似", "0.40 ≤ Tanimoto < 0.55 且长度 ≤ 5", "存在一定骨架外推，不纳入严格 Tier 1，受体分数谨慎参考"],
+        ["🟡 边界相似", "0.40 ≤ Tanimoto < 0.55 且长度 ≤ 5", "存在一定骨架外推，不纳入严格 Tier 1；若 CaSR ≥ 0.78 则归入边界先导档（Tier 2 · Borderline AD）"],
         ["🔴 超出适用域", "Tanimoto < 0.40 或长度 > 5", "Track A 仅作提示，长肽/新修饰肽优先依据 Track B 感官排序"],
         ["Tier 1 双轨高优", "感官 PU Top 15% + 域内 + CaSR ≥ 0.65", "最高优先级推荐合成与感官/受体验证"],
+        ["Tier 2 边界机制先导", "边界相似（黄灯）+ 长度 ≤ 5 + CaSR ≥ 0.78", "高于 RBF-SVM 远端基线（~0.74）的新骨架短肽线索，避免硬阈值悬崖漏检，建议谨慎验证"],
         ["Hold 隔离项", "命中实测 hCaSR 无活性或跨体系冲突", "显式隔离以防误推，需先澄清感官终点"],
       ]
     : [
         ["🟢 In-Domain", "Tanimoto ≥ 0.55 & length ≤ 5 aa", "High Track A confidence; eligible for Dual-Track Tier 1"],
-        ["🟡 Borderline", "0.40 ≤ Tanimoto < 0.55 & length ≤ 5 aa", "Moderate structural novelty; interpret CaSR score cautiously"],
+        ["🟡 Borderline", "0.40 ≤ Tanimoto < 0.55 & length ≤ 5 aa", "Moderate structural novelty; excluded from strict Tier 1, promoted to Borderline AD Lead if CaSR ≥ 0.78"],
         ["🔴 Out-of-Domain", "Tanimoto < 0.40 or length > 5 aa", "Do not extrapolate Track A; prioritize Track B sensory ranking"],
         ["Tier 1 High Priority", "Sensory Top 15% + In-Domain + CaSR ≥ 0.65", "Top-priority experimental synthesis & validation lead"],
+        ["Tier 2 Borderline Lead", "Borderline AD (amber) + len ≤ 5 + CaSR ≥ 0.78", "High-probability novel-scaffold short peptide above RBF-SVM far-field baseline (~0.74); verify cautiously"],
         ["Hold / Conflict", "Matches experimental CaSR-inactive or conflict", "Explicitly isolated pending sensory clarification"],
       ];
 

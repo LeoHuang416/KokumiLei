@@ -20,7 +20,7 @@ import uvicorn  # noqa: E402
 from rdkit import Chem  # noqa: E402
 
 import app as web_app  # noqa: E402
-from core.features import extract_features  # noqa: E402
+from core.features import PHYSCHEM_NAMES, extract_features  # noqa: E402
 from core.peptide_parser import parse_peptide  # noqa: E402
 from models.refit_models import refit_all  # noqa: E402
 
@@ -74,6 +74,24 @@ def test_peptide_parser_parity():
     print(f"[PASS] Peptide parser stereochemical parity: {ok}/90 exact")
 
 
+def test_gamma_glu_smarts_no_gln_false_positive():
+    g_idx = PHYSCHEM_NAMES.index("gamma_glu_motif")
+    cases = [
+        ("VQ", "", 0),
+        ("NGGLQ", "", 0),
+        ("EVQ", "1", 1),
+        ("EP", "1", 1),
+        ("EEEY", "1|2|3", 3),
+        ("VNHT", "", 0),
+    ]
+    for seq, gsites, expected in cases:
+        p, _ = parse_peptide(seq, gamma_sites=gsites)
+        xp, _, _ = extract_features([p.isomeric_smiles])
+        got = int(xp[0, g_idx])
+        assert got == expected, f"gamma_glu_motif mismatch on {seq} (gamma={gsites}): got {got}, expected {expected}"
+    print("[PASS] gamma_glu_motif SMARTS regression: 0 C-terminal Gln false positives")
+
+
 def test_refit_numerical_parity():
     orig_a = joblib.load(ROOT / "models" / "casr_model.joblib")
     orig_b = joblib.load(ROOT / "models" / "sensory_pu_model.joblib")
@@ -124,13 +142,34 @@ def test_live_http_server():
 
         st, body = _http_post_json(
             f"{base}/api/predict",
-            {"mode": "sequence", "sequence": "EEEY", "gamma_sites": [1, 2, 3], "include_svg": True},
+            {"mode": "sequence", "sequence": "EAG", "gamma_sites": [1], "include_svg": True},
         )
         assert st == 200
         p = json.loads(body)["prediction"]
-        assert p["tier"] == "Tier1_DualTrack_HighPriority"
+        assert p["tier"] == "Tier1_DualTrack_HighPriority", p["tier"]
         assert "<svg" in p["svg"]
 
+        # Verify US7615244B2 curated positive (VNHT) & conditional negative (VQ)
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "VNHT", "include_svg": False})
+        assert st == 200
+        p_vnht = json.loads(body)["prediction"]
+        assert p_vnht["tier"] == "Confirmed_Sensory_Positive", p_vnht["tier"]
+        assert "US7615244B2" in p_vnht["evidence"]["dois"], p_vnht["evidence"]
+
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "VQ", "include_svg": False})
+        assert st == 200
+        p_vq = json.loads(body)["prediction"]
+        assert p_vq["tier"] == "Confirmed_Sensory_Cond_Negative", p_vq["tier"]
+        assert p_vq["physchem_brief"]["gamma_glu_motif"] == 0.0
+
+        # Verify Borderline-AD CaSR Lead tier (amber AD 0.40-0.55, len<=5, CaSR>=0.78)
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "SEEK", "include_svg": False})
+        assert st == 200
+        p_seek = json.loads(body)["prediction"]
+        assert p_seek["tier"] == "Tier2_BorderlineAD_CaSR_Lead", p_seek
+        assert p_seek["track_a"]["ad_light"] == "amber"
+
+        # Verify glycopeptide SMILES prediction (Glycopeptide I from US7615244B2 -> OOD red on Track A)
         glyco = "CC(C)[C@H](NC(=O)CC[C@H](NC1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O)C(=O)O)C(=O)NCC(=O)O"
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "smiles", "smiles": glyco, "label": "N-Glc-gEVG"})
         assert st == 200 and "<svg" in json.loads(body)["prediction"]["svg"]
@@ -139,14 +178,16 @@ def test_live_http_server():
         st, body = _http_post_multipart(f"{base}/api/batch", "file", "sample_batch.csv", sample_bytes)
         assert st == 200
         b = json.loads(body)
-        assert b["n_success"] == 8 and b["n_errors"] == 0, b
+        assert b["n_success"] == 10 and b["n_errors"] == 0, b
+        assert b["tier_counts"].get("Tier1_DualTrack_HighPriority", 0) >= 1
+        assert b["tier_counts"].get("Tier2_BorderlineAD_CaSR_Lead", 0) >= 1
 
         st, xbytes = _http_post_json(f"{base}/api/export", {"format": "xlsx", "results": b["results"]})
         assert st == 200 and len(xbytes) > 4000
         st, cbytes = _http_post_json(f"{base}/api/export", {"format": "csv", "results": b["results"]})
-        assert st == 200 and b"Tier1_DualTrack_HighPriority" in cbytes
+        assert st == 200 and b"Tier1_DualTrack_HighPriority" in cbytes and b"Tier2_BorderlineAD_CaSR_Lead" in cbytes
 
-        print(f"[PASS] Live HTTP server + batch screening ({b['n_success']}/8 rows, tiers={b['tier_counts']})")
+        print(f"[PASS] Live HTTP server + batch screening ({b['n_success']}/10 rows, tiers={b['tier_counts']})")
     finally:
         server.should_exit = True
         thread.join(timeout=5)
@@ -154,6 +195,7 @@ def test_live_http_server():
 
 if __name__ == "__main__":
     test_peptide_parser_parity()
+    test_gamma_glu_smarts_no_gln_false_positive()
     test_refit_numerical_parity()
     test_live_http_server()
     print("ALL TESTS PASSED!")

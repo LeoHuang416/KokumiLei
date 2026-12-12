@@ -22,16 +22,18 @@ TIER_ORDER = {
     "Tier1_DualTrack_HighPriority": 1,
     "Tier2_SensoryPU_High_CheckCaSR": 2,
     "Tier2_CaSR_High_MechanismLead": 3,
-    "Tier3_LowerPriority": 4,
-    "Hold_CaSR_Inactive_or_Conflict": 5,
-    "Confirmed_Sensory_Positive": 6,
-    "Confirmed_Sensory_Cond_Negative": 7,
+    "Tier2_BorderlineAD_CaSR_Lead": 4,
+    "Tier3_LowerPriority": 5,
+    "Hold_CaSR_Inactive_or_Conflict": 6,
+    "Confirmed_Sensory_Positive": 7,
+    "Confirmed_Sensory_Cond_Negative": 8,
 }
 
 TIER_FILLS = {
     "Tier1_DualTrack_HighPriority": PatternFill("solid", fgColor="DCFCE7"),
     "Tier2_SensoryPU_High_CheckCaSR": PatternFill("solid", fgColor="E0F2FE"),
     "Tier2_CaSR_High_MechanismLead": PatternFill("solid", fgColor="FEF3C7"),
+    "Tier2_BorderlineAD_CaSR_Lead": PatternFill("solid", fgColor="FFEDD5"),
     "Hold_CaSR_Inactive_or_Conflict": PatternFill("solid", fgColor="FEE2E2"),
     "Confirmed_Sensory_Positive": PatternFill("solid", fgColor="D1FAE5"),
     "Confirmed_Sensory_Cond_Negative": PatternFill("solid", fgColor="FCE7F3"),

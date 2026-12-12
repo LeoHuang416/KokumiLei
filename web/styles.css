@@ -945,6 +945,7 @@ body {
 .tier-banner.tier-green { border-left-color: var(--green-dot); background: #f4fcf7; }
 .tier-banner.tier-blue { border-left-color: #2563eb; background: #f5f9ff; }
 .tier-banner.tier-amber { border-left-color: var(--amber-dot); background: #fffdf4; }
+.tier-banner.tier-orange { border-left-color: #ea580c; background: #fff7ed; }
 .tier-banner.tier-red { border-left-color: var(--red-dot); background: #fef7f7; }
 .tier-banner.tier-slate { border-left-color: #64748b; background: var(--surface-alt); }
 
@@ -966,6 +967,7 @@ body {
 .badge-green { background: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
 .badge-blue { background: var(--blue-bg); color: var(--blue-text); border-color: var(--blue-border); }
 .badge-amber { background: var(--amber-bg); color: var(--amber-text); border-color: var(--amber-border); }
+.badge-orange { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
 .badge-red { background: var(--red-bg); color: var(--red-text); border-color: var(--red-border); }
 .badge-slate { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
 

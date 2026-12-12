@@ -16,7 +16,8 @@ MORGAN_GEN = rdFingerprintGenerator.GetMorganGenerator(
 )
 
 SMARTS = {
-    "gamma_glu_motif": Chem.MolFromSmarts("[NX3;H2,H1][CH1](C(=O)[OX2H1])CCC(=O)[NX3]"),
+    # Require secondary/tertiary gamma-amide N ([NX3;H1,H0]) so C-terminal Gln (-CONH2) is not falsely matched
+    "gamma_glu_motif": Chem.MolFromSmarts("[NX3;H2,H1][CH1](C(=O)[OX2H1])CCC(=O)[NX3;H1,H0]"),
     "amide_bonds": Chem.MolFromSmarts("[CX3](=O)[NX3]"),
     "carboxyl_groups": Chem.MolFromSmarts("[CX3](=O)[OX2H1]"),
     "basic_amines": Chem.MolFromSmarts("[NX3;H2,H1;!$(NC=O);!$(NC(=N)N)]"),

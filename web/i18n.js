@@ -94,6 +94,12 @@ window.KOKUMILEI_I18N = {
         banner: "tier-amber",
         rationale: "处于 hCaSR 适用域内且预测激活概率 ≥ 0.65，具备较强受体机制线索，建议验证人体感官厚味终点。"
       },
+      Tier2_BorderlineAD_CaSR_Lead: {
+        label: "Tier 2 · 边界适用域 CaSR 先导",
+        cls: "badge-orange",
+        banner: "tier-orange",
+        rationale: "处于 hCaSR 边界相似区（0.40 ≤ Tanimoto < 0.55，长度 ≤ 5 aa）但预测激活概率 ≥ 0.78（显著高于远端基线 ~0.74），存在一定新骨架外推风险，建议作为次级机制线索谨慎验证。"
+      },
       Tier3_LowerPriority: {
         label: "Tier 3 · 较低优先",
         cls: "badge-slate",
@@ -166,7 +172,7 @@ window.KOKUMILEI_I18N = {
     mTrackATitle: "纯实测 hCaSR 活性模型（RBF-SVM）",
     mTrackADesc: "基于 92 个无跨体系冲突的实测 hCaSR 化学体（58 阳性 / 34 阴性，81 个序列组），经外层 5 折 / 内层 4 折嵌套分组交叉验证评估，并在独立实验室（Yamamoto 2020）多谷氨酰系列上复现定量效价单调趋势（Spearman ρ = 1.000）。",
     mTrackBTitle: "人体感官 Kokumi PU 排序（PU-Bagging RF）",
-    mTrackBDesc: "基于跨 13 项独立研究的 61 条全文核实人体感官阳性与 940 条未标注背景肽做 PU-Bagging（另留出 3 项研究的 6 条单肽条件感官阴性做零伪阴性审计），经留一研究交叉验证（LOSO）Top-10% 富集 2.5×，正交盲验未见 CaSR 活性肽中位分位达 84.3%，其他味型/抗氧化对照压低至 41.6%。",
+    mTrackBDesc: "基于跨 14 项独立研究的 65 条全文核实人体感官阳性与 939 条未标注背景肽做 PU-Bagging（另留出 4 项研究的 9 条单肽条件感官阴性做零伪阴性审计，含 US7615244B2 麦麸糖肽体系），经留一研究交叉验证（LOSO）Top-10% 富集 2.3×，正交盲验未见 CaSR 活性肽中位分位达 85.7%，其他味型/抗氧化对照压低至 37.2%。",
     adRuleTitle: "适用域（Applicability Domain）与分级门控标准",
     thRuleItem: "分级 / 状态",
     thRuleCond: "判定条件",
@@ -275,6 +281,12 @@ window.KOKUMILEI_I18N = {
         banner: "tier-amber",
         rationale: "High in-domain hCaSR probability (≥ 0.65) providing a receptor mechanism lead; verify human sensory kokumi endpoint."
       },
+      Tier2_BorderlineAD_CaSR_Lead: {
+        label: "Tier 2 · Borderline AD CaSR Lead",
+        cls: "badge-orange",
+        banner: "tier-orange",
+        rationale: "High hCaSR probability (≥ 0.78, clearly above far-field baseline ~0.74) in the borderline AD band (0.40 ≤ Tanimoto < 0.55, len ≤ 5 aa). Promising novel-scaffold lead; verify cautiously."
+      },
       Tier3_LowerPriority: {
         label: "Tier 3 · Lower Priority",
         cls: "badge-slate",
@@ -347,7 +359,7 @@ window.KOKUMILEI_I18N = {
     mTrackATitle: "Pure Experimental hCaSR Model (RBF-SVM)",
     mTrackADesc: "Trained on 92 conflict-free assayed hCaSR chemical entities (58 active / 34 inactive, 81 sequence groups), validated via 5×4 nested grouped CV and independent-lab external testing (Yamamoto 2020 poly-γ-Glu potency Spearman ρ = 1.000).",
     mTrackBTitle: "Human Sensory Kokumi PU Ranking (PU-Bagging RF)",
-    mTrackBDesc: "Trained on 61 full-text human sensory positives across 13 independent studies and 940 unlabeled background peptides (with 6 single-peptide conditional sensory negatives across 3 studies held out for zero-pseudo-negative auditing). Leave-One-Study-Out CV achieves 2.5× Top-10% enrichment; orthogonal blind validation ranks unseen CaSR-active peptides at 84.3% median percentile vs. 41.6% for other-taste controls.",
+    mTrackBDesc: "Trained on 65 full-text human sensory positives across 14 independent studies and 939 unlabeled background peptides (with 9 single-peptide conditional sensory negatives across 4 studies held out for zero-pseudo-negative auditing, including the US7615244B2 wheat-gluten peptide series). Leave-One-Study-Out CV achieves 2.3× Top-10% enrichment; orthogonal blind validation ranks unseen CaSR-active peptides at 85.7% median percentile vs. 37.2% for other-taste controls.",
     adRuleTitle: "Applicability Domain & Dual-Track Tiering Criteria",
     thRuleItem: "Tier / Status",
     thRuleCond: "Quantitative Rule",
