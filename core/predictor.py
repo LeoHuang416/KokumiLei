@@ -126,17 +126,29 @@ class DualTrackPredictor:
         _, _, _, self.casr_train_fps = extract_all_features(self.track_a["train_smiles"])
         self.casr_train_smiles_set = {canonical_smiles(s) for s in self.track_a["train_smiles"]}
 
-        _, _, _, self.sensory_pos_fps = extract_all_features(self.track_b["pos_smiles"])
+        x_p_b, _, _, self.sensory_pos_fps = extract_all_features(self.track_b["pos_smiles"])
         self.sensory_pos_smiles_set = {canonical_smiles(s) for s in self.track_b["pos_smiles"]}
+        # Separate stratum-matched positive fingerprints so α-peptides are NOT compared against γ-isomers (and vice versa)
+        pos_is_g = x_p_b[:, self._gamma_idx] > 0.5
+        self.sensory_pos_fps_gamma = [fp for fp, flag in zip(self.sensory_pos_fps, pos_is_g) if flag]
+        self.sensory_pos_fps_alpha = [fp for fp, flag in zip(self.sensory_pos_fps, pos_is_g) if not flag]
 
-        # Matched-branch unlabeled background OOB reference distributions for percentile calibration
+        # Matched-branch unlabeled background OOB reference distributions for global + within-stratum percentile calibration
         if "gamma_estimators" in self.track_b:
             self.u_ref_gamma = np.asarray(self.track_b["u_ref_gamma"], dtype=np.float64)
             self.u_ref_alpha = np.asarray(self.track_b["u_ref_alpha"], dtype=np.float64)
+            if "u_ref_gamma_within" in self.track_b:
+                self.u_ref_gamma_within = np.asarray(self.track_b["u_ref_gamma_within"], dtype=np.float64)
+            else:
+                # Backward-compatible derivation for older serialized joblib
+                self.u_ref_gamma_within = self.u_ref_gamma[self.u_ref_gamma >= 0.40]
+                if len(self.u_ref_gamma_within) == 0:
+                    self.u_ref_gamma_within = self.u_ref_gamma
             self.u_ref = self.u_ref_gamma
         else:
             self.u_ref = self._load_background_pu_distribution()
             self.u_ref_gamma = self.u_ref
+            self.u_ref_gamma_within = self.u_ref
             self.u_ref_alpha = self.u_ref
 
         # Curated evidence exact-match registry keyed by canonical isomeric SMILES
@@ -357,7 +369,7 @@ class DualTrackPredictor:
 
     def _predict_track_b_batch(
         self, x_phys: np.ndarray, x_pos: np.ndarray, x_fp: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str], list[str]]:
         if "gamma_estimators" in self.track_b:
             x_g = self._select_features(self.track_b.get("gamma_feature_set", "phys_pos_59"), x_phys, x_pos, x_fp)
             x_a = self._select_features(self.track_b.get("alpha_feature_set", "physchem_23"), x_phys, x_pos, x_fp)
@@ -366,17 +378,24 @@ class DualTrackPredictor:
             is_g = x_phys[:, self._gamma_idx] > 0.5
             raw = np.where(is_g, sc_g, sc_a)
             pcts = np.zeros(len(raw), dtype=np.float64)
+            within_pcts = np.zeros(len(raw), dtype=np.float64)
             branches: list[str] = []
+            strata: list[str] = []
             for i in range(len(raw)):
+                s = float(raw[i])
                 if is_g[i]:
                     ref = self.u_ref_gamma
+                    ref_w = self.u_ref_gamma_within
                     branches.append("B_gamma_phys_pos_59")
+                    strata.append("gamma")
                 else:
                     ref = self.u_ref_alpha
+                    ref_w = self.u_ref_alpha
                     branches.append("B_alpha_physchem_23")
-                s = float(raw[i])
+                    strata.append("alpha")
                 pcts[i] = float(np.mean(ref < s) + 0.5 * np.mean(ref == s))
-            return raw, pcts, branches
+                within_pcts[i] = float(np.mean(ref_w < s) + 0.5 * np.mean(ref_w == s))
+            return raw, pcts, within_pcts, branches, strata
 
         X_b = self._select_features(self.track_b["model_name"], x_phys, x_pos, x_fp)
         raw = self._predict_track_b_legacy(X_b)
@@ -384,7 +403,9 @@ class DualTrackPredictor:
             [float(np.mean(self.u_ref < s) + 0.5 * np.mean(self.u_ref == s)) for s in raw],
             dtype=np.float64,
         )
-        return raw, pcts, [self.track_b["model_name"]] * len(raw)
+        is_g = x_phys[:, self._gamma_idx] > 0.5
+        strata = ["gamma" if g else "alpha" for g in is_g]
+        return raw, pcts, pcts.copy(), [self.track_b["model_name"]] * len(raw), strata
 
     def _classify_evidence_badge(self, ev: dict[str, Any] | None) -> dict[str, Any]:
         if ev is None:
@@ -446,9 +467,11 @@ class DualTrackPredictor:
             X_q = self._select_features(self.track_a_pec50["feature_set"], x_phys, x_pos, x_fp)
             pec50_preds = self.track_a_pec50["model"].predict(X_q)
 
-        pu_scores, pu_pcts, pu_branches = self._predict_track_b_batch(x_phys, x_pos, x_fp)
+        pu_scores, pu_pcts, pu_within_pcts, pu_branches, pu_strata = self._predict_track_b_batch(x_phys, x_pos, x_fp)
         ad_a_arr = max_tanimoto(fps, self.casr_train_fps)
-        ad_b_arr = max_tanimoto(fps, self.sensory_pos_fps)
+        ad_b_all_arr = max_tanimoto(fps, self.sensory_pos_fps)
+        ad_b_gamma_arr = max_tanimoto(fps, self.sensory_pos_fps_gamma)
+        ad_b_alpha_arr = max_tanimoto(fps, self.sensory_pos_fps_alpha)
 
         results: list[dict[str, Any]] = []
         for idx, (parsed, mol) in enumerate(items):
@@ -456,9 +479,13 @@ class DualTrackPredictor:
             c_prob = float(casr_probs[idx])
             pu_raw = float(pu_scores[idx])
             pu_pct = float(pu_pcts[idx])
+            pu_within_pct = float(pu_within_pcts[idx])
             pu_branch = pu_branches[idx]
+            pu_stratum = pu_strata[idx]
             ad_a = float(ad_a_arr[idx])
-            ad_b = float(ad_b_arr[idx])
+            # Stratum-matched sensory similarity (prevents α-peptides from inflating similarity via γ-isomers)
+            ad_b = float(ad_b_gamma_arr[idx] if pu_stratum == "gamma" else ad_b_alpha_arr[idx])
+            ad_b_all = float(ad_b_all_arr[idx])
 
             in_casr_train = smi in self.casr_train_smiles_set
             len_ok = (
@@ -533,13 +560,19 @@ class DualTrackPredictor:
                     "in_domain": in_domain_eff,
                 },
                 "track_b": {
+                    "stratum": pu_stratum,
                     "branch": pu_branch,
+                    "stratum_pos_n": len(self.sensory_pos_fps_gamma) if pu_stratum == "gamma" else len(self.sensory_pos_fps_alpha),
+                    "stratum_bg_n": len(self.u_ref_gamma_within) if pu_stratum == "gamma" else len(self.u_ref_alpha),
                     "sensory_pu_score": round(pu_raw, 4),
                     "sensory_pct": round(pu_pct, 4),
                     "top_percent": round((1.0 - pu_pct) * 100.0, 1),
+                    "within_stratum_pct": round(pu_within_pct, 4),
+                    "within_stratum_top_percent": round((1.0 - pu_within_pct) * 100.0, 1),
                     "threshold_pct": SENSORY_PU_TOP_PCT,
                     "above_threshold": pu_pct >= SENSORY_PU_TOP_PCT,
                     "ad_tanimoto": round(ad_b, 4),
+                    "ad_tanimoto_all": round(ad_b_all, 4),
                 },
                 "tier": tier,
                 "evidence": evidence,

@@ -228,13 +228,17 @@
                 <button id="btnCloseBatch" class="icon-btn" type="button" title="Close batch view">×</button>
               </div>
             </div>
-            <div id="batchTierFilters" class="tier-filter-bar"></div>
+            <div class="batch-filter-stack">
+              <div id="batchStratumFilters" class="tier-filter-bar"></div>
+              <div id="batchTierFilters" class="tier-filter-bar"></div>
+            </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
                     <th data-i18n="thId">编号</th>
                     <th data-i18n="thPeptide">肽结构</th>
+                    <th data-i18n="thBranch">肽型分支</th>
                     <th data-i18n="thTier">综合评级</th>
                     <th data-i18n="thCasr">CaSR 概率</th>
                     <th data-i18n="thAd">适用域</th>
@@ -357,13 +361,25 @@
                       </div>
                     </div>
 
+                    <div id="trackBStratumBox" class="stratum-box">
+                      <div class="stratum-head">
+                        <span id="trackBBranchBadge" class="branch-chip mono">B-γ</span>
+                        <strong id="trackBStratumTitle"></strong>
+                      </div>
+                      <div id="trackBStratumExplain" class="ad-explain"></div>
+                    </div>
+
                     <div class="track-b-meta">
                       <div class="kv-pill">
                         <span data-i18n="puRawLabel">PU 原始得分</span>
                         <strong id="trackBRawScore" class="mono">--</strong>
                       </div>
                       <div class="kv-pill">
-                        <span data-i18n="sensorySimLabel">感官阳性库最高相似度</span>
+                        <span data-i18n="withinStratumLabel">同肽型池内排名</span>
+                        <strong id="trackBWithinPct" class="mono">--</strong>
+                      </div>
+                      <div class="kv-pill">
+                        <span data-i18n="sensorySimLabel">同层感官阳性相似度</span>
                         <strong id="trackBAdSim" class="mono">--</strong>
                       </div>
                     </div>

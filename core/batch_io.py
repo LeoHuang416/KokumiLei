@@ -217,14 +217,18 @@ def run_batch_predictions(predictor, normalized_rows: list[dict[str, Any]]) -> d
     )
 
     tier_counts: dict[str, int] = {}
+    stratum_counts: dict[str, int] = {"gamma": 0, "alpha": 0}
     for item in enriched:
         tier_counts[item["tier"]] = tier_counts.get(item["tier"], 0) + 1
+        st = item["track_b"].get("stratum", "alpha")
+        stratum_counts[st] = stratum_counts.get(st, 0) + 1
 
     return {
         "total_submitted": len(normalized_rows),
         "n_success": len(enriched),
         "n_errors": len(errors),
         "tier_counts": tier_counts,
+        "stratum_counts": stratum_counts,
         "results": enriched,
         "errors": errors,
     }
@@ -249,11 +253,14 @@ def flatten_result_row(r: dict[str, Any]) -> dict[str, Any]:
         "track_a_ad_tanimoto": ta["ad_tanimoto"],
         "track_a_ad_light": ta["ad_light"],
         "track_a_ad_status": ta["ad_code"],
+        "track_b_stratum": tb.get("stratum", ""),
         "track_b_branch": tb.get("branch", ""),
         "track_b_sensory_pct": tb["sensory_pct"],
         "track_b_top_percent": tb["top_percent"],
+        "track_b_within_stratum_pct": tb.get("within_stratum_pct", tb["sensory_pct"]),
+        "track_b_within_stratum_top_percent": tb.get("within_stratum_top_percent", tb["top_percent"]),
         "track_b_pu_score": tb["sensory_pu_score"],
-        "track_b_ad_tanimoto": tb["ad_tanimoto"],
+        "track_b_stratum_ad_tanimoto": tb["ad_tanimoto"],
         "known_evidence_status": ev["code"],
         "known_sample_id": ev["sample_id"] or "",
         "known_dois": "; ".join(ev["dois"]),

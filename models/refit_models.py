@@ -176,6 +176,8 @@ def refit_track_b() -> Path:
 
     gamma_ests, oob_ug = _fit_pu_bagging(x_phys_pos[pg_mask], x_phys_pos[u_mask], base_rf, n_bags=N_BAGS, seed=SEED)
     alpha_ests, oob_ua = _fit_pu_bagging(x_phys[pa_mask], x_phys[ua_mask], base_rf, n_bags=N_BAGS, seed=SEED + 100)
+    u_is_gamma = is_gamma_smarts[u_mask] == 1
+    oob_ug_within = oob_ug[u_is_gamma]
 
     artifact = {
         "model_name": "PU_Decoupled_DualStratum",
@@ -184,12 +186,17 @@ def refit_track_b() -> Path:
         "gamma_estimators": gamma_ests,
         "alpha_estimators": alpha_ests,
         "u_ref_gamma": oob_ug.astype(np.float64),
+        "u_ref_gamma_within": oob_ug_within.astype(np.float64),
         "u_ref_alpha": oob_ua.astype(np.float64),
         "pos_smiles": [rows[i]["isomeric_smiles"] for i in range(len(rows)) if p_mask[i]],
+        "pos_smiles_gamma": [rows[i]["isomeric_smiles"] for i in range(len(rows)) if pg_mask[i]],
+        "pos_smiles_alpha": [rows[i]["isomeric_smiles"] for i in range(len(rows)) if pa_mask[i]],
         "n_pos": int(p_mask.sum()),
         "n_pos_gamma": int(pg_mask.sum()),
         "n_pos_alpha": int(pa_mask.sum()),
         "n_unlabeled": int(u_mask.sum()),
+        "n_unlabeled_gamma": int(u_is_gamma.sum()),
+        "n_unlabeled_alpha": int(ua_mask.sum()),
     }
     out_path = MODELS_DIR / "sensory_pu_model.joblib"
     joblib.dump(artifact, out_path)

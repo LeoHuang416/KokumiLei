@@ -62,10 +62,11 @@ def main():
         else:
             for r in out["results"][:15]:
                 s, ta, tb = r["structure"], r["track_a"], r["track_b"]
+                st_tag = "B-γ" if tb.get("stratum") == "gamma" else "B-α"
                 print(
                     f"  {r['query_id']:14s} | {s['compact_label']:16s} | {r['tier']:32s} | "
                     f"CaSR={ta['casr_prob']:.3f} ({ta['ad_light']:5s}, AD={ta['ad_tanimoto']:.2f}) | "
-                    f"SensPU=Top {tb['top_percent']:4.1f}%"
+                    f"SensPU[{st_tag}]=Top {tb['top_percent']:4.1f}% (within={tb['within_stratum_top_percent']:4.1f}%)"
                 )
         return
 

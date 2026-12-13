@@ -23,6 +23,7 @@ const state = {
   currentPrediction: null,
   batchData: null,
   batchFilter: "ALL",
+  batchStratumFilter: "ALL",
   selectedBatchRowIdx: null,
   selectedFile: null,
   history: [],
@@ -379,15 +380,38 @@ function renderScorecard(pred) {
   $("adMetricsText").textContent = `Tanimoto ${ta.ad_tanimoto.toFixed(2)}${s.residue_len !== null ? ` · ${s.residue_len} aa` : ""}`;
   $("adExplainText").textContent = adMeta.explain;
 
-  // 4. Track B Human Sensory PU Card
+  // 4. Track B Human Sensory PU Card (Decoupled Dual-Stratum B-γ / B-α)
+  const isGammaB = tb.stratum === "gamma" || (tb.branch && tb.branch.includes("gamma"));
   const topPctVal = Math.max(0.1, tb.top_percent).toFixed(1);
   const pctVal = (tb.sensory_pct * 100).toFixed(1);
-  const branchTag = tb.branch && tb.branch.includes("gamma") ? "B-γ" : (tb.branch && tb.branch.includes("alpha") ? "B-α" : "");
+  const withinTopVal = Math.max(0.1, tb.within_stratum_top_percent ?? tb.top_percent).toFixed(1);
+  const branchTag = isGammaB ? "B-γ" : "B-α";
   $("trackBTopPct").textContent = `Top ${topPctVal}%`;
-  $("trackBPctSub").textContent = (state.lang === "zh" ? `第 ${pctVal} 百分位` : `${pctVal}th percentile`) + (branchTag ? ` · ${branchTag}` : "");
+  $("trackBPctSub").textContent = (state.lang === "zh" ? `第 ${pctVal} 百分位` : `${pctVal}th percentile`) + ` · ${branchTag}`;
   $("trackBBar").style.width = `${Math.max(2, Math.min(100, tb.sensory_pct * 100))}%`;
   $("trackBRawScore").textContent = tb.sensory_pu_score.toFixed(3);
+  $("trackBWithinPct").textContent = (isGammaB ? (state.lang === "zh" ? "γ池 " : "γ ") : (state.lang === "zh" ? "α池 " : "α ")) + `Top ${withinTopVal}%`;
   $("trackBAdSim").textContent = tb.ad_tanimoto.toFixed(2);
+
+  const stBox = $("trackBStratumBox");
+  if (stBox) {
+    stBox.className = `stratum-box ${isGammaB ? "is-gamma" : "is-alpha"}`;
+    const badgeEl = $("trackBBranchBadge");
+    badgeEl.className = `branch-chip mono ${isGammaB ? "is-gamma" : "is-alpha"}`;
+    badgeEl.textContent = isGammaB ? "B-γ · phys_pos_59" : "B-α · physchem_23";
+    const posN = tb.stratum_pos_n ?? (isGammaB ? 49 : 41);
+    const bgN = tb.stratum_bg_n ?? (isGammaB ? 91 : 844);
+    $("trackBStratumTitle").textContent = isGammaB
+      ? (state.lang === "zh" ? "自动识别为 γ-谷氨酰肽" : "Auto-routed: γ-Glutamyl Peptide")
+      : (state.lang === "zh" ? "自动识别为 α / 非 γ 肽" : "Auto-routed: α / Non-γ Peptide");
+    $("trackBStratumExplain").textContent = isGammaB
+      ? (state.lang === "zh"
+          ? `由 B-γ 专属模型独立评分（参照 ${posN} 条实测 γ-感官阳性）；同时展示全库分位与 ${bgN} 条 γ-肽同层内排名（γ-肽内部排雷请结合 Track A 与 3D 物理滤网）。`
+          : `Scored by specialist B-γ model (${posN} confirmed γ-sensory positives); shows both corpus-wide rank and within-${bgN} γ-peptide rank (combine with Track A & 3D filter for γ cliffs).`)
+      : (state.lang === "zh"
+          ? `由 B-α 专属模型独立评分（完全剥离 γ-肽主链混杂，仅在 ${posN} 条 α-感官阳性与 ${bgN} 条 α-背景肽中排序，零伪阴性实测 AUROC 0.759）。`
+          : `Scored by specialist B-α model completely decoupled from γ-peptides (${posN} α-positives vs ${bgN} α-background; zero-pseudo-negative AUROC 0.759).`);
+  }
 
   // 5. Technical Details Drawer
   const pb = pred.physchem_brief || {};
@@ -468,6 +492,7 @@ async function runBatchUpload() {
     }
     state.batchData = data;
     state.batchFilter = "ALL";
+    state.batchStratumFilter = "ALL";
     state.selectedBatchRowIdx = null;
     renderBatchPanel();
 
@@ -495,7 +520,33 @@ function renderBatchPanel() {
     ? `共提交 ${b.total_submitted} 条 · 成功 ${b.n_success} 条 · 失败 ${b.n_errors} 条（点击任意行即可在下方查看 2D 结构与评分卡）`
     : `Submitted ${b.total_submitted} · Succeeded ${b.n_success} · Errors ${b.n_errors} (click any row to inspect 2D structure & scorecard)`;
 
-  // Filter pills
+  // Stratum filter pills (γ-peptide B-γ vs α-peptide B-α)
+  const stBar = $("batchStratumFilters");
+  if (stBar) {
+    const sc = b.stratum_counts || {
+      gamma: b.results.filter((x) => x.track_b?.stratum === "gamma").length,
+      alpha: b.results.filter((x) => x.track_b?.stratum !== "gamma").length,
+    };
+    const stPills = [
+      { key: "ALL", label: `${t("stratumAll")} (${b.n_success})` },
+      { key: "gamma", label: `${t("stratumGamma")} (${sc.gamma || 0})` },
+      { key: "alpha", label: `${t("stratumAlpha")} (${sc.alpha || 0})` },
+    ];
+    stBar.innerHTML = "";
+    stPills.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `filter-pill${state.batchStratumFilter === p.key ? " active" : ""}`;
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => {
+        state.batchStratumFilter = p.key;
+        renderBatchPanel();
+      });
+      stBar.appendChild(btn);
+    });
+  }
+
+  // Tier filter pills
   const filterBar = $("batchTierFilters");
   const pills = [{ key: "ALL", label: `${t("allTiers")} (${b.n_success})` }];
   Object.entries(b.tier_counts || {}).forEach(([tierKey, cnt]) => {
@@ -519,17 +570,23 @@ function renderBatchPanel() {
   const tbody = $("batchTableBody");
   tbody.innerHTML = "";
   b.results.forEach((r, idx) => {
+    const rowStratum = r.track_b?.stratum === "gamma" ? "gamma" : "alpha";
+    if (state.batchStratumFilter !== "ALL" && rowStratum !== state.batchStratumFilter) return;
     if (state.batchFilter !== "ALL" && r.tier !== state.batchFilter) return;
     const tierMeta = d.tiers[r.tier] || { label: r.tier, cls: "badge-slate" };
     const tr = document.createElement("tr");
     tr.className = `clickable-row${state.selectedBatchRowIdx === idx ? " selected-row" : ""}`;
+    const bCls = rowStratum === "gamma" ? "is-gamma" : "is-alpha";
+    const bTxt = rowStratum === "gamma" ? "B-γ" : "B-α";
+    const wTop = Math.max(0.1, r.track_b.within_stratum_top_percent ?? r.track_b.top_percent).toFixed(1);
     tr.innerHTML = `
       <td class="mono">${escapeHtml(r.query_id || `Q${idx + 1}`)}</td>
       <td class="mono"><strong>${escapeHtml(r.structure.compact_label)}</strong></td>
+      <td><span class="branch-chip mono ${bCls}">${bTxt}</span></td>
       <td><span class="tier-badge ${tierMeta.cls}">${escapeHtml(tierMeta.label)}</span></td>
       <td class="mono">${r.track_a.casr_prob.toFixed(3)}</td>
       <td><span class="traffic-dot dot-${r.track_a.ad_light}" style="display:inline-block;margin-right:5px;"></span><span class="mono">${r.track_a.ad_tanimoto.toFixed(2)}</span></td>
-      <td class="mono">Top ${Math.max(0.1, r.track_b.top_percent).toFixed(1)}%</td>
+      <td class="mono">Top ${Math.max(0.1, r.track_b.top_percent).toFixed(1)}%${rowStratum === "gamma" ? ` <small style="color:var(--text-muted)">(γ:${wTop}%)</small>` : ""}</td>
     `;
     tr.addEventListener("click", () => selectBatchRow(idx));
     tbody.appendChild(tr);

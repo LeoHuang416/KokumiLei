@@ -224,24 +224,42 @@ def test_live_http_server():
         p_long = json.loads(body)["prediction"]
         assert p_long["track_a"]["ad_light"] == "red" and p_long["track_a"]["pred_pec50"] is None
 
+        # Verify Track B α vs γ automatic separation, stratum-matched similarity, and within-γ calibration
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "EVG", "include_svg": False})
+        assert st == 200
+        p_aevg = json.loads(body)["prediction"]
+        assert p_aevg["track_b"]["stratum"] == "alpha" and p_aevg["track_b"]["branch"] == "B_alpha_physchem_23"
+        assert p_aevg["track_b"]["ad_tanimoto"] < 0.65, f"α-EVG leaked γ-EVG similarity: {p_aevg['track_b']}"
+        assert p_aevg["track_b"]["ad_tanimoto_all"] > 0.70  # confirms raw mixed similarity was higher before fix
+
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "γ-EVG", "include_svg": False})
+        p_gevg = json.loads(body)["prediction"]
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "γ-EVW", "include_svg": False})
+        p_gevw = json.loads(body)["prediction"]
+        assert p_gevg["track_b"]["stratum"] == "gamma" and p_gevw["track_b"]["stratum"] == "gamma"
+        assert p_gevg["track_b"]["within_stratum_pct"] > 0.70 and p_gevw["track_b"]["within_stratum_pct"] < 0.45, (p_gevg["track_b"], p_gevw["track_b"])
+
         # Verify glycopeptide SMILES prediction (N-Glc-γ-EVG)
         glyco = "CC(C)[C@H](NC(=O)CC[C@H](NC1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O)C(=O)O)C(=O)NCC(=O)O"
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "smiles", "smiles": glyco, "label": "N-Glc-gEVG"})
         p_gly = json.loads(body)["prediction"]
         assert st == 200 and "<svg" in p_gly["svg"]
+        assert p_gly["track_b"]["stratum"] == "gamma" and p_gly["track_b"]["within_stratum_pct"] < 0.20
 
         sample_bytes = (ROOT / "data" / "sample_batch.csv").read_bytes()
         st, body = _http_post_multipart(f"{base}/api/batch", "file", "sample_batch.csv", sample_bytes)
         assert st == 200
         b = json.loads(body)
         assert b["n_success"] == 10 and b["n_errors"] == 0, b
+        assert sum(b["stratum_counts"].values()) == 10 and b["stratum_counts"]["gamma"] >= 1 and b["stratum_counts"]["alpha"] >= 1
         assert b["tier_counts"].get("Tier1_DualTrack_HighPriority", 0) >= 1
         assert b["tier_counts"].get("Tier2_BorderlineAD_CaSR_Lead", 0) >= 1
 
         st, xbytes = _http_post_json(f"{base}/api/export", {"format": "xlsx", "results": b["results"]})
         assert st == 200 and len(xbytes) > 4000
         st, cbytes = _http_post_json(f"{base}/api/export", {"format": "csv", "results": b["results"]})
-        assert st == 200 and b"Tier1_DualTrack_HighPriority" in cbytes and b"Tier2_BorderlineAD_CaSR_Lead" in cbytes
+        assert st == 200 and b"track_b_stratum" in cbytes and b"track_b_within_stratum_pct" in cbytes
+        assert b"Tier1_DualTrack_HighPriority" in cbytes and b"Tier2_BorderlineAD_CaSR_Lead" in cbytes
 
         # Verify P1 / P1.5 3D Physical Filter endpoints (capabilities, precomputed library, async jobs, PDB/SDF export)
         with urllib.request.urlopen(f"{base}/api/3d/capabilities") as r:
