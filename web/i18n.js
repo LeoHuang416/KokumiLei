@@ -52,8 +52,8 @@ window.KOKUMILEI_I18N = {
     btnDownloadSvg: "下载 SVG",
     btnCopySmiles: "复制 SMILES",
     gammaLegendText: "浅蓝高亮区域为检测到的 γ-谷氨酰连接片段",
-    trackATitle: "hCaSR 受体激活预测 (RBF-SVM)",
-    trackBTitle: "人体感官 Kokumi PU 排序 (RF-Bag)",
+    trackATitle: "hCaSR 受体激活预测 (RBF-SVM · 571d)",
+    trackBTitle: "人体感官解耦双层 PU 排序 (B-γ / B-α)",
     cutoff065: "参考阈值 0.65",
     cutoffTop15: "Top 15% 线",
     puRawLabel: "PU 原始得分",
@@ -98,7 +98,7 @@ window.KOKUMILEI_I18N = {
         label: "Tier 2 · 边界适用域 CaSR 先导",
         cls: "badge-orange",
         banner: "tier-orange",
-        rationale: "处于 hCaSR 边界相似区（0.40 ≤ Tanimoto < 0.55，长度 ≤ 5 aa）但预测激活概率 ≥ 0.78（显著高于远端基线 ~0.74），存在一定新骨架外推风险，建议作为次级机制线索谨慎验证。"
+        rationale: "处于 hCaSR 边界相似区（0.40 ≤ Tanimoto < 0.55，长度 ≤ 5 aa）但预测激活概率 ≥ 0.80（显著高于远端基线 ~0.775），存在一定新骨架外推风险，建议作为次级机制线索谨慎验证。"
       },
       Tier3_LowerPriority: {
         label: "Tier 3 · 较低优先",
@@ -168,11 +168,11 @@ window.KOKUMILEI_I18N = {
     conjNoteTitle: "架构扩展说明",
 
     methodsTitle: "双轨建模框架、验证基准与适用边界",
-    methodsLead: "KokumiLei 将「hCaSR 受体激活机理（Track A）」与「人体感官厚味 PU 排序（Track B）」严格解耦，共享 SMILES 原生 535 维特征（23 维 RDKit 理化与官能团 SMARTS + 512 维手性 Morgan 指纹）及 Tanimoto 适用域门控。",
-    mTrackATitle: "纯实测 hCaSR 活性模型（RBF-SVM）",
-    mTrackADesc: "基于 92 个无跨体系冲突的实测 hCaSR 化学体（58 阳性 / 34 阴性，81 个序列组），经外层 5 折 / 内层 4 折嵌套分组交叉验证评估，并在独立实验室（Yamamoto 2020）多谷氨酰系列上复现定量效价单调趋势（Spearman ρ = 1.000）。",
-    mTrackBTitle: "人体感官 Kokumi PU 排序（PU-Bagging RF）",
-    mTrackBDesc: "基于跨 14 项独立研究的 65 条全文核实人体感官阳性与 939 条未标注背景肽做 PU-Bagging（另留出 4 项研究的 9 条单肽条件感官阴性做零伪阴性审计，含 US7615244B2 麦麸糖肽体系），经留一研究交叉验证（LOSO）Top-10% 富集 2.3×，正交盲验未见 CaSR 活性肽中位分位达 85.7%，其他味型/抗氧化对照压低至 37.2%。",
+    methodsLead: "KokumiLei 将「hCaSR 受体激活机理（Track A，含二元分类 + 定量 HEK-293 pEC50）」与「人体感官厚味解耦双层 PU 排序（Track B：B-γ / B-α 自动路由）」严格分离，共享 SMILES 原生 571 维特征（23 维 RDKit 理化与官能团 SMARTS + 36 维位置感知肽骨架特征 + 512 维手性 Morgan 指纹）及 Tanimoto 适用域门控。",
+    mTrackATitle: "纯实测 hCaSR 活性模型（RBF-SVM 571d + HEK-293 pEC50）",
+    mTrackADesc: "基于 114 个无跨体系冲突的实测 hCaSR 化学体（80 阳性 / 34 阴性，101 个序列组），5×4 嵌套分组交叉验证达到 AP=0.903 / AUROC=0.857 / Brier=0.131 / MCC=0.604；纯 L-异构体 AUROC=0.829；并附带基于 36 条统一 HEK-293 定量 EC50 肽的 ExtraTrees (phys_pos_59) 回归支线（GroupKFold Spearman ρ=0.745, R²=0.469, MAE=0.666，仅在域内绿灯展示）。",
+    mTrackBTitle: "人体感官解耦双层 PU 排序（B-γ + B-α）",
+    mTrackBDesc: "基于跨 19 项研究的 90 条全文核实人体感官阳性与 935 条未标注背景肽，按 SMILES 原生 γ-Glu 基序自动解耦为 B-γ（phys_pos_59）与 B-α（physchem_23）双支线（另留出 5 项研究的 12 条条件感官阴性做零伪阴性审计）。19 研究 LOSO 全集 PU-AUROC=0.795（EF@10%=6.0×，γ-肽 0.972，非 γ 肽跃升至 0.583），α-层零伪阴性实测 AUROC 达 0.759（p=0.0082），正交盲验未见 CaSR 活性中位分位达 94.7%。",
     adRuleTitle: "适用域（Applicability Domain）与分级门控标准",
     thRuleItem: "分级 / 状态",
     thRuleCond: "判定条件",
@@ -239,8 +239,8 @@ window.KOKUMILEI_I18N = {
     btnDownloadSvg: "Download SVG",
     btnCopySmiles: "Copy SMILES",
     gammaLegendText: "Soft navy highlight marks detected γ-glutamyl linkage motif",
-    trackATitle: "hCaSR Receptor Activation (RBF-SVM)",
-    trackBTitle: "Human Sensory Kokumi PU Rank (RF-Bag)",
+    trackATitle: "hCaSR Receptor Activation (RBF-SVM · 571d)",
+    trackBTitle: "Decoupled Dual-Stratum Sensory PU (B-γ / B-α)",
     cutoff065: "Cutoff 0.65",
     cutoffTop15: "Top 15% Line",
     puRawLabel: "Raw PU Score",
@@ -285,7 +285,7 @@ window.KOKUMILEI_I18N = {
         label: "Tier 2 · Borderline AD CaSR Lead",
         cls: "badge-orange",
         banner: "tier-orange",
-        rationale: "High hCaSR probability (≥ 0.78, clearly above far-field baseline ~0.74) in the borderline AD band (0.40 ≤ Tanimoto < 0.55, len ≤ 5 aa). Promising novel-scaffold lead; verify cautiously."
+        rationale: "High hCaSR probability (≥ 0.80, clearly above far-field baseline ~0.775) in the borderline AD band (0.40 ≤ Tanimoto < 0.55, len ≤ 5 aa). Promising novel-scaffold lead; verify cautiously."
       },
       Tier3_LowerPriority: {
         label: "Tier 3 · Lower Priority",
@@ -355,11 +355,11 @@ window.KOKUMILEI_I18N = {
     conjNoteTitle: "Modular Extension Note",
 
     methodsTitle: "Dual-Track Methodology, Validation & Applicability Domain",
-    methodsLead: "KokumiLei strictly decouples hCaSR receptor activation (Track A) from human sensory kokumi PU ranking (Track B), sharing SMILES-native 535-dim descriptors (23 RDKit physchem/SMARTS + 512 chiral Morgan bits) and Tanimoto AD gating.",
-    mTrackATitle: "Pure Experimental hCaSR Model (RBF-SVM)",
-    mTrackADesc: "Trained on 92 conflict-free assayed hCaSR chemical entities (58 active / 34 inactive, 81 sequence groups), validated via 5×4 nested grouped CV and independent-lab external testing (Yamamoto 2020 poly-γ-Glu potency Spearman ρ = 1.000).",
-    mTrackBTitle: "Human Sensory Kokumi PU Ranking (PU-Bagging RF)",
-    mTrackBDesc: "Trained on 65 full-text human sensory positives across 14 independent studies and 939 unlabeled background peptides (with 9 single-peptide conditional sensory negatives across 4 studies held out for zero-pseudo-negative auditing, including the US7615244B2 wheat-gluten peptide series). Leave-One-Study-Out CV achieves 2.3× Top-10% enrichment; orthogonal blind validation ranks unseen CaSR-active peptides at 85.7% median percentile vs. 37.2% for other-taste controls.",
+    methodsLead: "KokumiLei strictly decouples hCaSR receptor activation (Track A binary + quantitative HEK-293 pEC50) from human sensory kokumi ranking (Track B Decoupled Dual-Stratum PU: B-γ / B-α auto-routed), sharing SMILES-native 571-dim features (23 RDKit physchem/SMARTS + 36 position-aware peptide descriptors + 512 chiral Morgan bits) and Tanimoto AD gating.",
+    mTrackATitle: "Pure Experimental hCaSR Model (RBF-SVM 571d + HEK-293 pEC50)",
+    mTrackADesc: "Trained on 114 conflict-free assayed hCaSR chemical entities (80 active / 34 inactive, 101 sequence groups), reaching 5×4 nested grouped CV AP=0.903, AUROC=0.857, Brier=0.131, MCC=0.604 (L-isomer AUROC=0.829). Includes a quantitative HEK-293 pEC50 regressor (ExtraTrees on phys_pos_59, n=36 uniform assays, GroupKFold Spearman ρ=0.745, R²=0.469, MAE=0.666; displayed only in green AD).",
+    mTrackBTitle: "Decoupled Dual-Stratum Sensory PU (B-γ + B-α)",
+    mTrackBDesc: "Trained on 90 full-text human sensory positives across 19 studies and 935 unlabeled peptides, auto-routed by SMILES-native γ-Glu motif into B-γ (phys_pos_59) and B-α (physchem_23) specialists (with 12 conditional sensory negatives across 5 studies held out for zero-pseudo-negative auditing). 19-study LOSO achieves PU-AUROC=0.795 (EF@10%=6.0×, γ=0.972, non-γ=0.583), alpha-stratum zero-pseudo-negative AUROC=0.759 (p=0.0082), and unseen CaSR-active median percentile 94.7%.",
     adRuleTitle: "Applicability Domain & Dual-Track Tiering Criteria",
     thRuleItem: "Tier / Status",
     thRuleCond: "Quantitative Rule",

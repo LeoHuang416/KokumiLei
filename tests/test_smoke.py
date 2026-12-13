@@ -20,7 +20,7 @@ import uvicorn  # noqa: E402
 from rdkit import Chem  # noqa: E402
 
 import app as web_app  # noqa: E402
-from core.features import PHYSCHEM_NAMES, extract_features  # noqa: E402
+from core.features import PHYSCHEM_NAMES, POS_FEATURE_NAMES, extract_all_features, extract_features  # noqa: E402
 from core.peptide_parser import parse_peptide  # noqa: E402
 from models.refit_models import refit_all  # noqa: E402
 
@@ -70,8 +70,8 @@ def test_peptide_parser_parity():
             ref = Chem.MolToSmiles(Chem.MolFromSmiles(r["isomeric_smiles"]), isomericSmiles=True)
             assert p.isomeric_smiles == ref, f"Mismatch on {r['sample_id']}: {p.isomeric_smiles} != {ref}"
             ok += 1
-    assert ok == 90, f"Expected 90 exact stereochemical matches, got {ok}"
-    print(f"[PASS] Peptide parser stereochemical parity: {ok}/90 exact")
+    assert ok == 112, f"Expected 112 exact stereochemical matches, got {ok}"
+    print(f"[PASS] Peptide parser stereochemical parity: {ok}/112 exact")
 
 
 def test_gamma_glu_smarts_no_gln_false_positive():
@@ -92,22 +92,51 @@ def test_gamma_glu_smarts_no_gln_false_positive():
     print("[PASS] gamma_glu_motif SMARTS regression: 0 C-terminal Gln false positives")
 
 
+def test_position_aware_features_smiles_native():
+    assert len(POS_FEATURE_NAMES) == 36
+    p_evg, _ = parse_peptide("EVG", gamma_sites="1")
+    p_evi, _ = parse_peptide("EVI", gamma_sites="1")
+    p_evw, _ = parse_peptide("EVW", gamma_sites="1")
+    p_vnht, _ = parse_peptide("VNHT")
+    glyco = "CC(C)[C@H](NC(=O)CC[C@H](NC1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O)C(=O)O)C(=O)NCC(=O)O"
+    x_phys, x_pos, x_fp, _ = extract_all_features([p_evg.isomeric_smiles, p_evi.isomeric_smiles, p_evw.isomeric_smiles, p_vnht.isomeric_smiles, glyco])
+    assert x_phys.shape == (5, 23) and x_pos.shape == (5, 36) and x_fp.shape == (5, 512)
+    assert not np.any(np.isnan(x_pos)) and not np.any(np.isinf(x_pos))
+    idx_p3_br = POS_FEATURE_NAMES.index("pos_p3_sc_branch")
+    idx_p3_ar = POS_FEATURE_NAMES.index("pos_p3_sc_arom")
+    idx_n_res = POS_FEATURE_NAMES.index("pos_chain_len")
+    assert x_pos[1, idx_p3_br] >= 1.0 and x_pos[0, idx_p3_br] == 0.0  # g-EVI branched at P3 vs g-EVG
+    assert x_pos[2, idx_p3_ar] == 9.0 and x_pos[0, idx_p3_ar] == 0.0  # g-EVW Trp indole (9 arom atoms) at P3 vs g-EVG
+    assert x_pos[3, idx_n_res] == 4.0 and x_pos[4, idx_n_res] == 3.0  # VNHT=4 aa, N-Glc-gEVG=3 aa
+    print("[PASS] SMILES-native 36-dim position-aware features verified (zero NaN, exact P2/P3 cliff resolution)")
+
+
 def test_refit_numerical_parity():
     orig_a = joblib.load(ROOT / "models" / "casr_model.joblib")
+    orig_q = joblib.load(ROOT / "models" / "casr_pec50_model.joblib")
     orig_b = joblib.load(ROOT / "models" / "sensory_pu_model.joblib")
     refit_all()
     new_a = joblib.load(ROOT / "models" / "casr_model.joblib")
+    new_q = joblib.load(ROOT / "models" / "casr_pec50_model.joblib")
     new_b = joblib.load(ROOT / "models" / "sensory_pu_model.joblib")
 
-    x_p, x_f, _ = extract_features(orig_a["train_smiles"][:20])
-    x_c = np.hstack([x_p, x_f])
-    da = float(np.max(np.abs(orig_a["model"].predict_proba(x_c)[:, 1] - new_a["model"].predict_proba(x_c)[:, 1])))
-    db = float(np.max(np.abs(
-        np.mean([e.predict_proba(x_p)[:, 1] for e in orig_b["estimators"]], axis=0)
-        - np.mean([e.predict_proba(x_p)[:, 1] for e in new_b["estimators"]], axis=0)
+    x_p, x_pos, x_f, _ = extract_all_features(orig_a["train_smiles"][:20])
+    x_59 = np.hstack([x_p, x_pos])
+    x_571 = np.hstack([x_p, x_pos, x_f])
+    da = float(np.max(np.abs(orig_a["model"].predict_proba(x_571)[:, 1] - new_a["model"].predict_proba(x_571)[:, 1])))
+    dq = float(np.max(np.abs(orig_q["model"].predict(x_59) - new_q["model"].predict(x_59))))
+    db_g = float(np.max(np.abs(
+        np.mean([e.predict_proba(x_59)[:, 1] for e in orig_b["gamma_estimators"]], axis=0)
+        - np.mean([e.predict_proba(x_59)[:, 1] for e in new_b["gamma_estimators"]], axis=0)
     )))
-    assert da < 1e-6 and db < 1e-6, f"Refit drift detected: da={da}, db={db}"
-    print(f"[PASS] Refit numerical parity: Track A diff={da:.8f}, Track B diff={db:.8f}")
+    db_a = float(np.max(np.abs(
+        np.mean([e.predict_proba(x_p)[:, 1] for e in orig_b["alpha_estimators"]], axis=0)
+        - np.mean([e.predict_proba(x_p)[:, 1] for e in new_b["alpha_estimators"]], axis=0)
+    )))
+    du_g = float(np.max(np.abs(orig_b["u_ref_gamma"] - new_b["u_ref_gamma"])))
+    du_a = float(np.max(np.abs(orig_b["u_ref_alpha"] - new_b["u_ref_alpha"])))
+    assert max(da, dq, db_g, db_a, du_g, du_a) < 1e-6, f"Refit drift: da={da}, dq={dq}, db_g={db_g}, db_a={db_a}, du_g={du_g}, du_a={du_a}"
+    print(f"[PASS] Refit numerical parity: Track A={da:.8f}, pEC50={dq:.8f}, Track B-gamma={db_g:.8f}, Track B-alpha={db_a:.8f}")
 
 
 def test_live_http_server():
@@ -147,6 +176,8 @@ def test_live_http_server():
         assert st == 200
         p = json.loads(body)["prediction"]
         assert p["tier"] == "Tier1_DualTrack_HighPriority", p["tier"]
+        assert p["track_a"]["pred_pec50"] is not None and p["track_a"]["pred_pec50"] > 5.5, p["track_a"]
+        assert p["track_b"]["branch"] == "B_gamma_phys_pos_59", p["track_b"]
         assert "<svg" in p["svg"]
 
         # Verify US7615244B2 curated positive (VNHT) & conditional negative (VQ)
@@ -154,6 +185,7 @@ def test_live_http_server():
         assert st == 200
         p_vnht = json.loads(body)["prediction"]
         assert p_vnht["tier"] == "Confirmed_Sensory_Positive", p_vnht["tier"]
+        assert p_vnht["track_b"]["branch"] == "B_alpha_physchem_23", p_vnht["track_b"]
         assert "US7615244B2" in p_vnht["evidence"]["dois"], p_vnht["evidence"]
 
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "VQ", "include_svg": False})
@@ -162,17 +194,41 @@ def test_live_http_server():
         assert p_vq["tier"] == "Confirmed_Sensory_Cond_Negative", p_vq["tier"]
         assert p_vq["physchem_brief"]["gamma_glu_motif"] == 0.0
 
-        # Verify Borderline-AD CaSR Lead tier (amber AD 0.40-0.55, len<=5, CaSR>=0.78)
+        # Verify newly curated patent entries (US8147892B2 hGSH, US20110104351A1 S-Me-GSH & S-Me-GSH-SO cliff, US8420144B2 g-E[tLeu]G)
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "hGSH", "include_svg": False})
+        assert st == 200 and json.loads(body)["prediction"]["tier"] == "Confirmed_Sensory_Positive"
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "S-methyl-GSH", "include_svg": False})
+        assert st == 200 and json.loads(body)["prediction"]["tier"] == "Confirmed_Sensory_Positive"
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "g-E[Cys(SMe)(O)]G", "include_svg": False})
+        assert st == 200 and json.loads(body)["prediction"]["tier"] == "Confirmed_Sensory_Cond_Negative"
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "g-E[tLeu]G", "include_svg": False})
+        assert st == 200 and json.loads(body)["prediction"]["evidence"]["code"] == "casr_active_tested"
+
+        # Verify Decoupled B-alpha promotes SEEK into High Sensory PU (Top-15%), and LPGD triggers Borderline-AD CaSR Lead
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "SEEK", "include_svg": False})
         assert st == 200
         p_seek = json.loads(body)["prediction"]
-        assert p_seek["tier"] == "Tier2_BorderlineAD_CaSR_Lead", p_seek
-        assert p_seek["track_a"]["ad_light"] == "amber"
+        assert p_seek["tier"] == "Tier2_SensoryPU_High_CheckCaSR", p_seek
+        assert p_seek["track_b"]["branch"] == "B_alpha_physchem_23" and p_seek["track_a"]["ad_light"] == "amber"
+        assert p_seek["track_a"]["pred_pec50"] is None  # Only displayed in green in-domain AD
 
-        # Verify glycopeptide SMILES prediction (Glycopeptide I from US7615244B2 -> OOD red on Track A)
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "LPGD", "include_svg": False})
+        assert st == 200
+        p_lpgd = json.loads(body)["prediction"]
+        assert p_lpgd["tier"] == "Tier2_BorderlineAD_CaSR_Lead", p_lpgd
+        assert p_lpgd["track_a"]["ad_light"] == "amber" and p_lpgd["track_a"]["pred_pec50"] is None
+
+        # Verify out-of-domain long peptide suppresses quantitative pEC50 (red AD)
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "EWVPVTK", "include_svg": False})
+        assert st == 200
+        p_long = json.loads(body)["prediction"]
+        assert p_long["track_a"]["ad_light"] == "red" and p_long["track_a"]["pred_pec50"] is None
+
+        # Verify glycopeptide SMILES prediction (N-Glc-γ-EVG)
         glyco = "CC(C)[C@H](NC(=O)CC[C@H](NC1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O)C(=O)O)C(=O)NCC(=O)O"
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "smiles", "smiles": glyco, "label": "N-Glc-gEVG"})
-        assert st == 200 and "<svg" in json.loads(body)["prediction"]["svg"]
+        p_gly = json.loads(body)["prediction"]
+        assert st == 200 and "<svg" in p_gly["svg"]
 
         sample_bytes = (ROOT / "data" / "sample_batch.csv").read_bytes()
         st, body = _http_post_multipart(f"{base}/api/batch", "file", "sample_batch.csv", sample_bytes)
@@ -196,6 +252,7 @@ def test_live_http_server():
 if __name__ == "__main__":
     test_peptide_parser_parity()
     test_gamma_glu_smarts_no_gln_false_positive()
+    test_position_aware_features_smiles_native()
     test_refit_numerical_parity()
     test_live_http_server()
     print("ALL TESTS PASSED!")

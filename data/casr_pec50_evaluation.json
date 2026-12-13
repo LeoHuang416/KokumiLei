@@ -1,0 +1,130 @@
+{
+  "n_train_hek293": 36,
+  "n_external_yamamoto": 3,
+  "pec50_range": [
+    3.388,
+    7.796
+  ],
+  "group_cv": {
+    "combined_535": {
+      "Ridge": {
+        "spearman_rho": 0.6144,
+        "pearson_r": 0.5959,
+        "r2": 0.3257,
+        "mae": 0.8353,
+        "rmse": 1.0009
+      },
+      "SVR_RBF": {
+        "spearman_rho": 0.7344,
+        "pearson_r": 0.6921,
+        "r2": 0.4167,
+        "mae": 0.7281,
+        "rmse": 0.9308
+      },
+      "RandomForest": {
+        "spearman_rho": 0.6329,
+        "pearson_r": 0.5811,
+        "r2": 0.3311,
+        "mae": 0.7869,
+        "rmse": 0.9968
+      },
+      "ExtraTrees": {
+        "spearman_rho": 0.6686,
+        "pearson_r": 0.6604,
+        "r2": 0.4086,
+        "mae": 0.7348,
+        "rmse": 0.9373
+      }
+    },
+    "phys_pos_59": {
+      "Ridge": {
+        "spearman_rho": 0.5936,
+        "pearson_r": 0.5423,
+        "r2": 0.0824,
+        "mae": 0.8564,
+        "rmse": 1.1675
+      },
+      "SVR_RBF": {
+        "spearman_rho": 0.7115,
+        "pearson_r": 0.6427,
+        "r2": 0.4044,
+        "mae": 0.7113,
+        "rmse": 0.9406
+      },
+      "RandomForest": {
+        "spearman_rho": 0.6556,
+        "pearson_r": 0.594,
+        "r2": 0.3281,
+        "mae": 0.7806,
+        "rmse": 0.999
+      },
+      "ExtraTrees": {
+        "spearman_rho": 0.7454,
+        "pearson_r": 0.7096,
+        "r2": 0.4687,
+        "mae": 0.6662,
+        "rmse": 0.8884
+      }
+    },
+    "combined_571": {
+      "Ridge": {
+        "spearman_rho": 0.653,
+        "pearson_r": 0.6636,
+        "r2": 0.4366,
+        "mae": 0.7302,
+        "rmse": 0.9148
+      },
+      "SVR_RBF": {
+        "spearman_rho": 0.7102,
+        "pearson_r": 0.6827,
+        "r2": 0.4406,
+        "mae": 0.7124,
+        "rmse": 0.9116
+      },
+      "RandomForest": {
+        "spearman_rho": 0.7019,
+        "pearson_r": 0.6728,
+        "r2": 0.4354,
+        "mae": 0.7017,
+        "rmse": 0.9158
+      },
+      "ExtraTrees": {
+        "spearman_rho": 0.7129,
+        "pearson_r": 0.7239,
+        "r2": 0.4932,
+        "mae": 0.6937,
+        "rmse": 0.8677
+      }
+    }
+  },
+  "winner": {
+    "feature_set": "phys_pos_59",
+    "model": "ExtraTrees",
+    "spearman_rho": 0.7454,
+    "pearson_r": 0.7096,
+    "r2": 0.4687,
+    "mae": 0.6662,
+    "rmse": 0.8884,
+    "external_yamamoto_note": "Out-of-length-domain poly-gamma-Glu-Tyr (3-5mer) tested in HEK293T+hGa15; ajinomoto 2-3mer training set does not extrapolate chain-length potentiation.",
+    "external_yamamoto_preds": [
+      {
+        "sample_id": "g-EEEEY",
+        "true_ec50_uM": 140.0,
+        "true_pec50": 3.8539,
+        "pred_pec50": 5.766
+      },
+      {
+        "sample_id": "g-EEEY",
+        "true_ec50_uM": 180.0,
+        "true_pec50": 3.7447,
+        "pred_pec50": 5.822
+      },
+      {
+        "sample_id": "g-EEY",
+        "true_ec50_uM": 219.0,
+        "true_pec50": 3.6596,
+        "pred_pec50": 6.077
+      }
+    ]
+  }
+}

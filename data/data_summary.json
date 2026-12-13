@@ -1,0 +1,74 @@
+{
+  "track_a_casr": {
+    "n_unique": 114,
+    "n_active": 80,
+    "n_inactive": 34,
+    "n_yamamoto_2020": 8,
+    "n_seq_groups": 101,
+    "series_counts": {
+      "gamma_Glu_X_Gly:y=1": 18,
+      "gamma_Glu_X:y=1": 23,
+      "gamma_Glu_Val_X:y=1": 18,
+      "gamma_Glu_X:y=0": 7,
+      "non_gamma:y=0": 4,
+      "non_gamma:y=1": 8,
+      "gamma_Glu_X_Gly:y=0": 11,
+      "gamma_Glu_Val_X:y=0": 4,
+      "D_isomer:y=0": 8,
+      "poly_Glu_Tyr:y=1": 6,
+      "other_gamma:y=1": 7
+    }
+  },
+  "track_b_sensory_pu": {
+    "n_confirmed_pos": 90,
+    "n_confirmed_cond_neg_holdout": 12,
+    "cond_neg_ids": [
+      "a-EVDRLLKN",
+      "u-PR",
+      "KO109",
+      "KO271",
+      "a-YV",
+      "a-PQ",
+      "a-VN",
+      "a-VQ",
+      "a-HS",
+      "g-E[Cys(SMe)(O)]G",
+      "g-E[Cys(SEt)(O)]G",
+      "g-E[Cys(SPr)(O)]G"
+    ],
+    "n_unlabeled": 935,
+    "n_sensory_studies": 19,
+    "pos_gamma_vs_alpha": {
+      "gamma": 49,
+      "non_gamma": 41
+    },
+    "orthogonal_tags": {
+      "casr_active_untested_sensory": 61,
+      "sensory_confirmed_pos": 90,
+      "abstract_or_patent_sensory_unverified": 17,
+      "docking_only_unverified": 103,
+      "conflict_casr_inactive_vs_docking": 10,
+      "other_background": 691,
+      "surrogate_other_taste_or_antiox": 43,
+      "casr_inactive": 10,
+      "sensory_confirmed_cond_neg": 12
+    }
+  },
+  "modified_peptide_pairs": {
+    "n_rows": 20,
+    "n_unique_mod_smiles": 15,
+    "sources": [
+      "US20110104351A1",
+      "US7615244B2",
+      "US8420144B2"
+    ]
+  },
+  "conflicts_audited": 16,
+  "conflict_resolutions": {
+    "remove_from_exploratory_positive_docking_overruled_by_casr_inactive": 8,
+    "keep_in_sensory_pos_only_exclude_from_casr_active": 4,
+    "inter_assay_casr_conflict_oocyte_inactive_vs_HEK293T_EC50_508uM_excluded_from_binary_casr": 1,
+    "kokumipd_mislabeled_positive_reclassified_to_conditional_sensory_negative_holdout": 2,
+    "remove_from_exploratory_positive_casr_inactive_at_0.3mM_yamamoto2020": 1
+  }
+}

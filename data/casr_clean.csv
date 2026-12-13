@@ -1,4 +1,6 @@
 ﻿sample_id,residues,residue_len,gamma_sites,d_sites,isomeric_smiles,casr_y,is_d_isomer,series,seq_group,is_yamamoto_2020,primary_doi,all_dois,locators
+KO008,E[Cys(SAllyl)]G,3,1,,C=CCSC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,E[Cys(SAllyl)]G,0,US8420144B2,US8420144B2,"US8420144 Ex.18 Table 2 #20 (100 uM, Xenopus hCaSR; S-allyl-GSH)"
+KO026,E[tLeu],2,1,,CC(C)(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,E[tLeu],0,EP2415359B1,EP2415359B1|US8420144B2,US8420144 Table 2 #19 (100 uM); EP2415359 Table 1 (EC50=3.06 uM)
 KO030,EVV,3,1,,CC(C)[C@H](NC(=O)[C@@H](NC(=O)CC[C@H](N)C(=O)O)C(C)C)C(=O)O,1,0,gamma_Glu_Val_X,EVV,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 2; p. 30; Table 3, compound 75"
 KO032,EVP,3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)N1CCC[C@H]1C(=O)O,1,0,gamma_Glu_Val_X,EVP,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 25; p. 30; Table 3, compound 62"
 KO033,EVT,3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)N[C@H](C(=O)O)[C@@H](C)O,1,0,gamma_Glu_Val_X,EVT,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 8; p. 30; Table 3, compound 69"
@@ -17,11 +19,14 @@ KO128,ET,2,1,,C[C@@H](O)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,ET,0
 KO143,EIG,3,1,,CC[C@H](C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,EIG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 2, compound 40"
 KO144,EI,2,1,,CC[C@H](C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,EI,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 18; p. 30; Table 1, compound 6"
 KO149,E[Nva]G,3,1,,CCC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,E[Nva]G,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 2, compound 48"
+KO179,E[Cys(SMe)]G,3,1,,CSC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,E[Cys(SMe)]G,0,US8420144B2,US8420144B2,"US8420144 Ex.18 Table 2 #31 (3 uM, Xenopus hCaSR; S-methyl-GSH)"
+KO180,E[Cys(SMe)],2,1,,CSC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,E[Cys(SMe)],0,US8420144B2,US8420144B2,"US8420144 Ex.18 Table 2 #27 (30 uM, Xenopus hCaSR)"
 KO218,ER,2,1,,N=C(N)NCCC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,0,0,gamma_Glu_X,ER,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"p. 1183, Activities of γ-Glutamyl Dipeptides"
 KO227,EN,2,1,,NC(=O)C[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,EN,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 1, compound 10"
 KO235,ED,2,1,,N[C@@H](CCC(=O)N[C@@H](CC(=O)O)C(=O)O)C(=O)O,0,0,gamma_Glu_X,ED,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"p. 1183, Activities of γ-Glutamyl Dipeptides"
 KO249,ESG,3,1,,N[C@@H](CCC(=O)N[C@@H](CO)C(=O)NCC(=O)O)C(=O)O,1,0,gamma_Glu_X_Gly,ESG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 26; p. 30; Table 2, compound 38"
 KO250,ES,2,1,,N[C@@H](CCC(=O)N[C@@H](CO)C(=O)O)C(=O)O,1,0,gamma_Glu_X,ES,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 12; p. 30; Table 1, compound 7"
+KO254,E[Cys(SNO)]G,3,1,,N[C@@H](CCC(=O)N[C@@H](CSN=O)C(=O)NCC(=O)O)C(=O)O,1,0,gamma_Glu_X_Gly,E[Cys(SNO)]G,0,US8420144B2,US8420144B2,"US8420144 Ex.17 (50 uM, Xenopus hCaSR; S-nitrosoglutathione)"
 KO255,EW,2,1,,N[C@@H](CCC(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O)C(=O)O,1,0,gamma_Glu_X,EW,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 1, compound 12"
 KO262,EGG,3,1,,N[C@@H](CCC(=O)NCC(=O)NCC(=O)O)C(=O)O,1,0,gamma_Glu_X_Gly,EGG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 22; p. 30; Table 2, compound 39"
 KO265,EY,2,,,N[C@@H](CCC(=O)O)C(=O)N[C@@H](Cc1ccc(O)cc1)C(=O)O,0,0,non_gamma,EY,1,10.1080/09168451.2020.1743169,10.1080/09168451.2020.1743169,Fig. 1b (inactive at 0.3 mM single dose)
@@ -45,6 +50,8 @@ g-E-aEEE-Y,EEEEY,5,1,,N[C@@H](CCC(=O)N[C@@H](CCC(=O)O)C(=O)N[C@@H](CCC(=O)O)C(=O
 g-E-dV,EV,2,1,2,CC(C)[C@@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,0,1,D_isomer,EV,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 1, compound 29"
 g-E-dV-G,EVG,3,1,2,CC(C)[C@@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,0,1,D_isomer,EVG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 3, compound 81"
 g-EA,EA,2,1,,C[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,EA,1,10.1080/09168451.2020.1743169,10.1080/09168451.2020.1743169,p. 1498 text (>0.6 mM active)
+g-EAbuG,E[Abu]G,3,1,,CC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,E[Abu]G,0,US8420144B2,US8420144B2,"US8420144 Ex.18 Table 2 #30 (3 uM, Xenopus hCaSR)"
+g-EC,EC,2,1,,N[C@@H](CCC(=O)N[C@@H](CS)C(=O)O)C(=O)O,1,0,gamma_Glu_X,EC,0,EP2415359B1,EP2415359B1|US8420144B2,US8420144 Ex.17 (50 uM); EP2415359 Table 1 (EC50=0.16 uM)
 g-ECG,ECG,3,1,,N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O,1,0,gamma_Glu_X_Gly,ECG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 2, compound 36"
 g-EDG,EDG,3,1,,N[C@@H](CCC(=O)N[C@@H](CC(=O)O)C(=O)NCC(=O)O)C(=O)O,0,0,gamma_Glu_X_Gly,EDG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Results, Activities of γ-Glutamyl Tripeptides (γ-Glu-X-Gly)"
 g-EE,EE,2,1,,N[C@@H](CCC(=O)N[C@@H](CCC(=O)O)C(=O)O)C(=O)O,0,0,gamma_Glu_X,EE,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"p. 1183, Activities of γ-Glutamyl Dipeptides"
@@ -70,6 +77,7 @@ g-EPG,EPG,3,1,,N[C@@H](CCC(=O)N1CCC[C@H]1C(=O)NCC(=O)O)C(=O)O,1,0,gamma_Glu_X_Gl
 g-EQ,EQ,2,1,,NC(=O)CC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,0,0,gamma_Glu_X,EQ,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"p. 1183, Activities of γ-Glutamyl Dipeptides"
 g-EQG,EQG,3,1,,NC(=O)CC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,0,0,gamma_Glu_X_Gly,EQG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Results, Activities of γ-Glutamyl Tripeptides (γ-Glu-X-Gly)"
 g-ERG,ERG,3,1,,N=C(N)NCCC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,0,0,gamma_Glu_X_Gly,ERG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Results, Activities of γ-Glutamyl Tripeptides (γ-Glu-X-Gly)"
+g-EV,EV,2,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,EV,0,EP2415359B1,EP2415359B1|US8420144B2,US8420144 Ex.17 (50 uM); EP2415359 Table 1 (EC50=1.03 uM)
 g-EVA,EVA,3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)N[C@@H](C)C(=O)O,1,0,gamma_Glu_Val_X,EVA,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 3, compound 68"
 g-EVG,EVG,3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,EVG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 32; p. 30; Table 2, compound 35"
 g-EVGG,EVGG,4,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)NCC(=O)O,1,0,other_gamma,EVGG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 3, compound 94"
@@ -80,12 +88,26 @@ g-EVK,EVK,3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)N[C@@H](CCCCN)C(=O)O,1,0,g
 g-EVM,EVM,3,1,,CSCC[C@H](NC(=O)[C@@H](NC(=O)CC[C@H](N)C(=O)O)C(C)C)C(=O)O,1,0,gamma_Glu_Val_X,EVM,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293|https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 7; p. 30; Table 3, compound 70"
 g-EVW,EVW,3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O,0,0,gamma_Glu_Val_X,EVW,0,10.1074/jbc.M109.029165,10.1074/jbc.M109.029165,"Results, CaSR Activity of γ-Glu Peptides"
 g-EVY,EVY,3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)N[C@@H](Cc1ccc(O)cc1)C(=O)O,0,0,gamma_Glu_Val_X,EVY,0,10.1074/jbc.M109.029165,10.1074/jbc.M109.029165,"Results, CaSR Activity of γ-Glu Peptides"
+g-EV[GlyA],EV[GlyA],3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)OCC(=O)O,1,0,gamma_Glu_Val_X,EV[GlyA],0,US8420144B2,US8420144B2,"US8420144 Ex.8 & Ex.19 Table 3 (EC50=0.14 uM, M-H=303.20, depsipeptide)"
+g-EV[LacA],EV[LacA],3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O[C@@H](C)C(=O)O,1,0,gamma_Glu_Val_X,EV[LacA],0,US8420144B2,US8420144B2,"US8420144 Ex.11 & Ex.19 Table 3 (EC50=0.057 uM, M+H=319.20, (S)-LacA depsipeptide)"
 g-EV[Orn],EV[Orn],3,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)N[C@@H](CCCN)C(=O)O,1,0,gamma_Glu_Val_X,EV[Orn],0,https://patents.google.com/patent/WO2007055393A1/en,https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 16; p. 30"
 g-EYG,EYG,3,1,,N[C@@H](CCC(=O)N[C@@H](Cc1ccc(O)cc1)C(=O)NCC(=O)O)C(=O)O,0,0,gamma_Glu_X_Gly,EYG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Results, Activities of γ-Glutamyl Tripeptides (γ-Glu-X-Gly)"
 g-E[Abu],E[Abu],2,1,,CC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,E[Abu],0,https://patents.google.com/patent/EP2415359B1/en,https://patents.google.com/patent/EP2415359B1/en,Test Example 2; Table 1
+g-E[Abu][GlyA],E[Abu][GlyA],3,1,,CC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)OCC(=O)O,1,0,other_gamma,E[Abu][GlyA],0,US8420144B2,US8420144B2,"US8420144 Ex.7 & Ex.19 Table 3 (EC50=0.065-0.079 uM, M+H=291.10, depsipeptide)"
+g-E[Abu][LacA],E[Abu][LacA],3,1,,CC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O[C@@H](C)C(=O)O,1,0,other_gamma,E[Abu][LacA],0,US8420144B2,US8420144B2,"US8420144 Ex.10 & Ex.19 Table 3 (EC50=0.102 uM, M+H=305.10, (S)-LacA depsipeptide)"
+g-E[Aib],E[Aib],2,1,,CC(C)(NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,E[Aib],0,EP2415359B1,EP2415359B1,"EP2415359 Test Ex.2 Table 1 (EC50=15.4 uM, HEK293E hCaSR)"
+g-E[Aib]G,E[Aib]G,3,1,,CC(C)(NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,E[Aib]G,0,US8420144B2,US8420144B2,US8420144 Ex.5 & Ex.19 Table 3 (EC50=0.349-1.167 uM)
+g-E[Cle]G,E[Cle]G,3,1,,N[C@@H](CCC(=O)NC1(C(=O)NCC(=O)O)CCCC1)C(=O)O,1,0,gamma_Glu_X_Gly,E[Cle]G,0,US8420144B2,US8420144B2,"US8420144 Ex.5 & Ex.19 Table 3 (EC50=0.5-1.5 uM, cycloleucine)"
+g-E[Cys(SMe)(O)],E[Cys(SMe)(O)],2,1,,CS(=O)C[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,E[Cys(SMe)(O)],0,US8420144B2,US8420144B2,"US8420144 Ex.18 Table 2 #14 (300 uM, Xenopus hCaSR)"
+g-E[Met(O)],E[Met(O)],2,1,,CS(=O)CC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,E[Met(O)],0,US8420144B2,US8420144B2,"US8420144 Ex.18 Table 2 #1 (1000 uM, Xenopus hCaSR)"
+g-E[Orn],E[Orn],2,1,,NCCC[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)O,1,0,gamma_Glu_X,E[Orn],0,US8420144B2,US8420144B2,"US8420144 Ex.17 (500 uM, Xenopus hCaSR)"
+g-E[Pen]G,E[Pen]G,3,1,,CC(C)(S)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,E[Pen]G,0,US8420144B2,US8420144B2,"US8420144 Ex.2 & Ex.19 Table 3 (EC50=0.159-0.233 uM, L-Pen=2R)"
 g-E[Tau],E[Tau],2,1,,N[C@@H](CCC(=O)NCCS(=O)(=O)O)C(=O)O,1,0,gamma_Glu_X,E[Tau],0,https://patents.google.com/patent/WO2007055393A1/en,https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 13; p. 30"
 g-E[Val-NH2],E[Val-NH2],2,1,,CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(N)=O,1,0,gamma_Glu_X,E[Val-NH2],0,https://patents.google.com/patent/WO2007055393A1/en,https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 10; p. 30"
 g-E[Val-ol],E[Val-ol],2,1,,CC(C)[C@@H](CO)NC(=O)CC[C@H](N)C(=O)O,1,0,gamma_Glu_X,E[Val-ol],0,https://patents.google.com/patent/WO2007055393A1/en,https://patents.google.com/patent/WO2007055393A1/en,"Example 11; Table 2, No. 11; p. 30"
+g-E[tLeu]G,E[tLeu]G,3,1,,CC(C)(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O,1,0,gamma_Glu_X_Gly,E[tLeu]G,0,US8420144B2,US8420144B2,"US8420144 Ex.6 & Ex.19 Table 3 (EC50=0.043-0.077 uM, M+H=318.10)"
+g-E[tLeu][GlyA],E[tLeu][GlyA],3,1,,CC(C)(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)OCC(=O)O,1,0,other_gamma,E[tLeu][GlyA],0,US8420144B2,US8420144B2,"US8420144 Ex.9 & Ex.19 Table 3 (EC50=0.05 uM, M+H=319.20, depsipeptide)"
+g-E[tLeu][LacA],E[tLeu][LacA],3,1,,C[C@H](OC(=O)[C@@H](NC(=O)CC[C@H](N)C(=O)O)C(C)(C)C)C(=O)O,1,0,other_gamma,E[tLeu][LacA],0,US8420144B2,US8420144B2,"US8420144 Ex.12 & Ex.19 Table 3 (EC50=0.038 uM, M+H=333.20, (S)-LacA depsipeptide)"
 g-dE-V,EV,2,1,1,CC(C)[C@H](NC(=O)CC[C@@H](N)C(=O)O)C(=O)O,0,1,D_isomer,EV,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 1, compound 30"
 g-dE-V-G,EVG,3,1,1,CC(C)[C@H](NC(=O)CC[C@@H](N)C(=O)O)C(=O)NCC(=O)O,0,1,D_isomer,EVG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 3, compound 82"
 g-dE-dV-G,EVG,3,1,1|2,CC(C)[C@@H](NC(=O)CC[C@@H](N)C(=O)O)C(=O)NCC(=O)O,0,1,D_isomer,EVG,0,10.1248/cpb.c16-00293,10.1248/cpb.c16-00293,"Table 3, compound 83"

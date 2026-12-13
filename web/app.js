@@ -353,8 +353,18 @@ function renderScorecard(pred) {
     [t("metaD"), s.d_sites.length ? s.d_sites.join(", ") : t("noneVal")],
   ].map(([k, v]) => `<div class="meta-cell"><span>${escapeHtml(k)}</span><strong>${escapeHtml(String(v))}</strong></div>`).join("");
 
-  // 3. Track A hCaSR Card + 3-Color AD Traffic Light
+  // 3. Track A hCaSR Card + Optional In-Domain pEC50 + 3-Color AD Traffic Light
   $("trackAProb").textContent = ta.casr_prob.toFixed(3);
+  const pec50El = $("trackAPec50Sub");
+  if (pec50El) {
+    if (ta.pred_pec50 !== null && ta.pred_pec50 !== undefined) {
+      pec50El.textContent = `pEC50 ${ta.pred_pec50.toFixed(2)} (~${ta.pred_ec50_uM} µM)`;
+      pec50El.classList.remove("hidden");
+    } else {
+      pec50El.textContent = "";
+      pec50El.classList.add("hidden");
+    }
+  }
   $("trackABar").style.width = `${Math.max(2, Math.min(100, ta.casr_prob * 100))}%`;
 
   const adMeta = d.adStatus[ta.ad_code] || { label: ta.ad_code, explain: "" };
@@ -368,8 +378,9 @@ function renderScorecard(pred) {
   // 4. Track B Human Sensory PU Card
   const topPctVal = Math.max(0.1, tb.top_percent).toFixed(1);
   const pctVal = (tb.sensory_pct * 100).toFixed(1);
+  const branchTag = tb.branch && tb.branch.includes("gamma") ? "B-γ" : (tb.branch && tb.branch.includes("alpha") ? "B-α" : "");
   $("trackBTopPct").textContent = `Top ${topPctVal}%`;
-  $("trackBPctSub").textContent = state.lang === "zh" ? `第 ${pctVal} 百分位` : `${pctVal}th percentile`;
+  $("trackBPctSub").textContent = (state.lang === "zh" ? `第 ${pctVal} 百分位` : `${pctVal}th percentile`) + (branchTag ? ` · ${branchTag}` : "");
   $("trackBBar").style.width = `${Math.max(2, Math.min(100, tb.sensory_pct * 100))}%`;
   $("trackBRawScore").textContent = tb.sensory_pu_score.toFixed(3);
   $("trackBAdSim").textContent = tb.ad_tanimoto.toFixed(2);
@@ -765,8 +776,8 @@ function renderMethodsPage() {
     ["Outer AUROC", a.auroc.toFixed(3)],
     ["MCC", a.mcc.toFixed(3)],
     ["Brier", a.brier.toFixed(3)],
+    ["HEK pEC50 ρ", a.pec50_spearman ? a.pec50_spearman.toFixed(3) : "--"],
     [isZh ? "训练集 n" : "Train n", `${a.n_train} (${a.n_active}+/${a.n_inactive}-)`],
-    [isZh ? "外部盲测" : "Ext. Lab", `n=${a.external_lab_n}`],
   ].map(([k, v]) => `<div class="metric-box"><span>${escapeHtml(k)}</span><strong>${escapeHtml(String(v))}</strong></div>`).join("");
 
   const b = m.track_b;
@@ -774,26 +785,26 @@ function renderMethodsPage() {
     ["LOSO AUROC", b.overall_auroc.toFixed(3)],
     ["γ-Peptides", b.gamma_auroc.toFixed(3)],
     ["Non-γ Peptides", b.non_gamma_auroc.toFixed(3)],
+    ["α TrueSens AUC", b.alpha_true_sensory_auroc ? b.alpha_true_sensory_auroc.toFixed(3) : "--"],
     ["EF@10%", `${b.ef_top10pct}×`],
     [isZh ? "未见CaSR活性" : "Unseen CaSR+", `${b.orthogonal_casr_active_pct}%`],
-    [isZh ? "其他味型对照" : "Other Taste", `${b.orthogonal_other_taste_pct}%`],
   ].map(([k, v]) => `<div class="metric-box"><span>${escapeHtml(k)}</span><strong>${escapeHtml(String(v))}</strong></div>`).join("");
 
   const rules = isZh
     ? [
-        ["🟢 域内高可信", "Tanimoto ≥ 0.55 且残基长度 ≤ 5", "Track A 受体概率可信度高，可与 Track B 联合划定 Tier 1"],
-        ["🟡 边界相似", "0.40 ≤ Tanimoto < 0.55 且长度 ≤ 5", "存在一定骨架外推，不纳入严格 Tier 1；若 CaSR ≥ 0.78 则归入边界先导档（Tier 2 · Borderline AD）"],
-        ["🔴 超出适用域", "Tanimoto < 0.40 或长度 > 5", "Track A 仅作提示，长肽/新修饰肽优先依据 Track B 感官排序"],
+        ["🟢 域内高可信", "Tanimoto ≥ 0.55 且残基长度 ≤ 5", "Track A 受体概率与定量 HEK-293 pEC50 可信度高，可与 Track B 联合划定 Tier 1"],
+        ["🟡 边界相似", "0.40 ≤ Tanimoto < 0.55 且长度 ≤ 5", "存在一定骨架外推，不纳入严格 Tier 1；若 CaSR ≥ 0.80 则归入边界先导档（Tier 2 · Borderline AD）"],
+        ["🔴 超出适用域", "Tanimoto < 0.40 或长度 > 5", "Track A 仅作提示（隐藏定量 pEC50），长肽/新修饰肽优先依据 Track B 感官排序"],
         ["Tier 1 双轨高优", "感官 PU Top 15% + 域内 + CaSR ≥ 0.65", "最高优先级推荐合成与感官/受体验证"],
-        ["Tier 2 边界机制先导", "边界相似（黄灯）+ 长度 ≤ 5 + CaSR ≥ 0.78", "高于 RBF-SVM 远端基线（~0.74）的新骨架短肽线索，避免硬阈值悬崖漏检，建议谨慎验证"],
+        ["Tier 2 边界机制先导", "边界相似（黄灯）+ 长度 ≤ 5 + CaSR ≥ 0.80", "高于 SVM-571 远端基线（~0.775）的新骨架短肽线索，避免硬阈值悬崖漏检，建议谨慎验证"],
         ["Hold 隔离项", "命中实测 hCaSR 无活性或跨体系冲突", "显式隔离以防误推，需先澄清感官终点"],
       ]
     : [
-        ["🟢 In-Domain", "Tanimoto ≥ 0.55 & length ≤ 5 aa", "High Track A confidence; eligible for Dual-Track Tier 1"],
-        ["🟡 Borderline", "0.40 ≤ Tanimoto < 0.55 & length ≤ 5 aa", "Moderate structural novelty; excluded from strict Tier 1, promoted to Borderline AD Lead if CaSR ≥ 0.78"],
-        ["🔴 Out-of-Domain", "Tanimoto < 0.40 or length > 5 aa", "Do not extrapolate Track A; prioritize Track B sensory ranking"],
+        ["🟢 In-Domain", "Tanimoto ≥ 0.55 & length ≤ 5 aa", "High Track A confidence (probability + HEK-293 pEC50); eligible for Dual-Track Tier 1"],
+        ["🟡 Borderline", "0.40 ≤ Tanimoto < 0.55 & length ≤ 5 aa", "Moderate structural novelty; excluded from strict Tier 1, promoted to Borderline AD Lead if CaSR ≥ 0.80"],
+        ["🔴 Out-of-Domain", "Tanimoto < 0.40 or length > 5 aa", "Do not extrapolate Track A (pEC50 suppressed); prioritize Track B sensory ranking"],
         ["Tier 1 High Priority", "Sensory Top 15% + In-Domain + CaSR ≥ 0.65", "Top-priority experimental synthesis & validation lead"],
-        ["Tier 2 Borderline Lead", "Borderline AD (amber) + len ≤ 5 + CaSR ≥ 0.78", "High-probability novel-scaffold short peptide above RBF-SVM far-field baseline (~0.74); verify cautiously"],
+        ["Tier 2 Borderline Lead", "Borderline AD (amber) + len ≤ 5 + CaSR ≥ 0.80", "High-probability novel-scaffold short peptide above SVM-571 far-field baseline (~0.775); verify cautiously"],
         ["Hold / Conflict", "Matches experimental CaSR-inactive or conflict", "Explicitly isolated pending sensory clarification"],
       ];
 

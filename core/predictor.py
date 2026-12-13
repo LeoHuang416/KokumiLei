@@ -18,8 +18,8 @@ from core.features import (
     PHYSCHEM_NAMES,
     SMARTS,
     canonical_smiles,
-    extract_features,
-    extract_features_from_mols,
+    extract_all_features,
+    extract_all_features_from_mols,
     max_tanimoto,
 )
 from core.peptide_parser import ParsedStructure, parse_peptide, parse_smiles_input
@@ -30,7 +30,7 @@ MODELS_DIR = ROOT / "models"
 
 # Track A & B decision thresholds (matching dual_track/run_track_b_sensory_pu.py)
 CASR_PROB_THRESHOLD = 0.65
-CASR_BORDERLINE_PROB_THRESHOLD = 0.78  # Stricter prob cutoff (above RBF-SVM far-field asymptote ~0.74) for amber AD
+CASR_BORDERLINE_PROB_THRESHOLD = 0.80  # Stricter prob cutoff (above SVM-571 far-field asymptote ~0.775) for amber AD
 CASR_AD_TANIMOTO_IN_DOMAIN = 0.55
 CASR_AD_TANIMOTO_BORDERLINE = 0.40
 CASR_AD_MAX_RESIDUES = 5
@@ -118,23 +118,41 @@ class DualTrackPredictor:
 
     def __init__(self) -> None:
         self.track_a = self._load_or_refit(MODELS_DIR / "casr_model.joblib", "a")
+        self.track_a_pec50 = self._load_optional_pec50()
         self.track_b = self._load_or_refit(MODELS_DIR / "sensory_pu_model.joblib", "b")
+        self._gamma_idx = PHYSCHEM_NAMES.index("gamma_glu_motif")
 
         # Reference fingerprints for Tanimoto Applicability Domain
-        _, _, self.casr_train_fps = extract_features(self.track_a["train_smiles"])
+        _, _, _, self.casr_train_fps = extract_all_features(self.track_a["train_smiles"])
         self.casr_train_smiles_set = {canonical_smiles(s) for s in self.track_a["train_smiles"]}
 
-        _, _, self.sensory_pos_fps = extract_features(self.track_b["pos_smiles"])
+        _, _, _, self.sensory_pos_fps = extract_all_features(self.track_b["pos_smiles"])
         self.sensory_pos_smiles_set = {canonical_smiles(s) for s in self.track_b["pos_smiles"]}
 
-        # Exact unlabeled background OOB reference distribution (n=940) for percentile calibration
-        self.u_ref = self._load_background_pu_distribution()
+        # Matched-branch unlabeled background OOB reference distributions for percentile calibration
+        if "gamma_estimators" in self.track_b:
+            self.u_ref_gamma = np.asarray(self.track_b["u_ref_gamma"], dtype=np.float64)
+            self.u_ref_alpha = np.asarray(self.track_b["u_ref_alpha"], dtype=np.float64)
+            self.u_ref = self.u_ref_gamma
+        else:
+            self.u_ref = self._load_background_pu_distribution()
+            self.u_ref_gamma = self.u_ref
+            self.u_ref_alpha = self.u_ref
 
         # Curated evidence exact-match registry keyed by canonical isomeric SMILES
         self.evidence_by_smiles = self._load_evidence_registry()
 
         # Load methods & CV evaluation summaries for the Methods page
         self.methods_summary = self._load_methods_summary()
+
+    def _load_optional_pec50(self) -> dict[str, Any] | None:
+        path = MODELS_DIR / "casr_pec50_model.joblib"
+        if not path.exists() and not (DATA_DIR / "casr_ec50.csv").exists():
+            return None
+        try:
+            return self._load_or_refit(path, "a_pec50")
+        except Exception:
+            return None
 
     def _load_or_refit(self, path: Path, which: str) -> dict[str, Any]:
         needs_refit = not path.exists()
@@ -151,10 +169,13 @@ class DualTrackPredictor:
                 needs_refit = True
 
         if needs_refit:
-            from models.refit_models import refit_track_a, refit_track_b
+            from models.refit_models import refit_track_a, refit_track_a_pec50, refit_track_b
 
             if which == "a":
                 refit_track_a()
+            elif which == "a_pec50":
+                if refit_track_a_pec50() is None:
+                    return None
             else:
                 refit_track_b()
             obj = joblib.load(path)
@@ -174,9 +195,9 @@ class DualTrackPredictor:
         # Fallback: compute from sensory_pu_corpus.csv
         with (DATA_DIR / "sensory_pu_corpus.csv").open("r", encoding="utf-8-sig", newline="") as f:
             u_smiles = [r["isomeric_smiles"] for r in csv.DictReader(f) if int(r["pu_y"]) == 0]
-        x_phys, x_fp, _ = extract_features(u_smiles)
-        X_b = self._select_features(self.track_b["model_name"], x_phys, x_fp)
-        return self._predict_track_b_raw(X_b)
+        x_phys, x_pos, x_fp, _ = extract_all_features(u_smiles)
+        X_b = self._select_features(self.track_b["model_name"], x_phys, x_pos, x_fp)
+        return self._predict_track_b_legacy(X_b)
 
     def _load_evidence_registry(self) -> dict[str, dict[str, Any]]:
         reg: dict[str, dict[str, Any]] = {}
@@ -242,16 +263,21 @@ class DualTrackPredictor:
 
     def _load_methods_summary(self) -> dict[str, Any]:
         casr_eval = {}
+        pec50_eval = {}
         pu_eval = {}
         if (DATA_DIR / "casr_evaluation.json").exists():
             casr_eval = json.loads((DATA_DIR / "casr_evaluation.json").read_text(encoding="utf-8"))
+        if (DATA_DIR / "casr_pec50_evaluation.json").exists():
+            pec50_eval = json.loads((DATA_DIR / "casr_pec50_evaluation.json").read_text(encoding="utf-8"))
         if (DATA_DIR / "sensory_pu_evaluation.json").exists():
             pu_eval = json.loads((DATA_DIR / "sensory_pu_evaluation.json").read_text(encoding="utf-8"))
 
         win_a = casr_eval.get("winner", {})
+        win_q = pec50_eval.get("winner", {})
         ext_a = casr_eval.get("external_lab_yamamoto_2020", {})
         win_b_name = pu_eval.get("winner_model", self.track_b["model_name"])
         win_b = pu_eval.get("loso_cv", {}).get(win_b_name, {})
+        true_b = pu_eval.get("true_sensory_zero_pseudoneg_benchmark", {})
         ortho = pu_eval.get("orthogonal_validation", {}).get("groups", {})
         tiers = pu_eval.get("candidate_tier_counts", {})
 
@@ -268,8 +294,14 @@ class DualTrackPredictor:
                 "auroc_ci95": [round(float(x), 3) for x in win_a.get("auroc_ci95", [0.0, 0.0])],
                 "brier": round(float(win_a.get("brier", 0.0)), 3),
                 "mcc": round(float(win_a.get("mcc", 0.0)), 3),
+                "calibrated_threshold": round(float(win_a.get("calibrated_threshold_mean", self.track_a.get("calibrated_threshold", 0.61))), 3),
                 "external_lab_n": ext_a.get("n", 8),
-                "external_lab_auroc": round(float(ext_a.get("auroc", 1.0)), 3),
+                "external_lab_ap": round(float(ext_a.get("ap", 0.962)), 3),
+                "external_lab_auroc": round(float(ext_a.get("auroc", 0.714)), 3),
+                "pec50_n_train": pec50_eval.get("n_train_hek293", 36),
+                "pec50_spearman": round(float(win_q.get("spearman_rho", 0.0)), 3),
+                "pec50_r2": round(float(win_q.get("r2", 0.0)), 3),
+                "pec50_mae": round(float(win_q.get("mae", 0.0)), 3),
                 "top_physchem_drivers": [
                     {"feature": d["feature"], "mean_ap_drop": round(float(d["mean_ap_drop"]), 4)}
                     for d in casr_eval.get("physchem_permutation_importance", [])[:6]
@@ -279,10 +311,11 @@ class DualTrackPredictor:
                 "model": win_b_name,
                 "n_pos": self.track_b["n_pos"],
                 "n_unlabeled": self.track_b["n_unlabeled"],
-                "n_studies": len(win_b.get("per_study", {})) or 13,
+                "n_studies": len(win_b.get("per_study", {})) or 19,
                 "overall_auroc": round(float(win_b.get("overall", {}).get("pu_auroc", 0.0)), 3),
                 "gamma_auroc": round(float(win_b.get("gamma_only", {}).get("pu_auroc", 0.0)), 3),
                 "non_gamma_auroc": round(float(win_b.get("non_gamma_only", {}).get("pu_auroc", 0.0)), 3),
+                "alpha_true_sensory_auroc": round(float(true_b.get("alpha_pos_vs_alpha_cond_neg_auroc", 0.0)), 3),
                 "recall_top10pct": round(float(win_b.get("overall", {}).get("recall_top10pct", 0.0)), 3),
                 "ef_top10pct": round(float(win_b.get("overall", {}).get("ef_top10pct", 0.0)), 2),
                 "orthogonal_casr_active_pct": round(
@@ -307,16 +340,51 @@ class DualTrackPredictor:
         }
 
     @staticmethod
-    def _select_features(name: str, x_phys: np.ndarray, x_fp: np.ndarray) -> np.ndarray:
+    def _select_features(name: str, x_phys: np.ndarray, x_pos: np.ndarray, x_fp: np.ndarray) -> np.ndarray:
         low = name.lower()
+        if "combined_571" in low:
+            return np.hstack([x_phys, x_pos, x_fp])
+        if "phys_pos" in low:
+            return np.hstack([x_phys, x_pos])
         if "physchem" in low:
             return x_phys
         if "morgan" in low:
             return x_fp
         return np.hstack([x_phys, x_fp])
 
-    def _predict_track_b_raw(self, X_b: np.ndarray) -> np.ndarray:
+    def _predict_track_b_legacy(self, X_b: np.ndarray) -> np.ndarray:
         return np.mean([est.predict_proba(X_b)[:, 1] for est in self.track_b["estimators"]], axis=0)
+
+    def _predict_track_b_batch(
+        self, x_phys: np.ndarray, x_pos: np.ndarray, x_fp: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, list[str]]:
+        if "gamma_estimators" in self.track_b:
+            x_g = self._select_features(self.track_b.get("gamma_feature_set", "phys_pos_59"), x_phys, x_pos, x_fp)
+            x_a = self._select_features(self.track_b.get("alpha_feature_set", "physchem_23"), x_phys, x_pos, x_fp)
+            sc_g = np.mean([est.predict_proba(x_g)[:, 1] for est in self.track_b["gamma_estimators"]], axis=0)
+            sc_a = np.mean([est.predict_proba(x_a)[:, 1] for est in self.track_b["alpha_estimators"]], axis=0)
+            is_g = x_phys[:, self._gamma_idx] > 0.5
+            raw = np.where(is_g, sc_g, sc_a)
+            pcts = np.zeros(len(raw), dtype=np.float64)
+            branches: list[str] = []
+            for i in range(len(raw)):
+                if is_g[i]:
+                    ref = self.u_ref_gamma
+                    branches.append("B_gamma_phys_pos_59")
+                else:
+                    ref = self.u_ref_alpha
+                    branches.append("B_alpha_physchem_23")
+                s = float(raw[i])
+                pcts[i] = float(np.mean(ref < s) + 0.5 * np.mean(ref == s))
+            return raw, pcts, branches
+
+        X_b = self._select_features(self.track_b["model_name"], x_phys, x_pos, x_fp)
+        raw = self._predict_track_b_legacy(X_b)
+        pcts = np.array(
+            [float(np.mean(self.u_ref < s) + 0.5 * np.mean(self.u_ref == s)) for s in raw],
+            dtype=np.float64,
+        )
+        return raw, pcts, [self.track_b["model_name"]] * len(raw)
 
     def _classify_evidence_badge(self, ev: dict[str, Any] | None) -> dict[str, Any]:
         if ev is None:
@@ -368,13 +436,17 @@ class DualTrackPredictor:
             return []
 
         mols = [m for _, m in items]
-        x_phys, x_fp, fps = extract_features_from_mols(mols)
+        x_phys, x_pos, x_fp, fps = extract_all_features_from_mols(mols)
 
-        X_a = self._select_features(self.track_a["feature_set"], x_phys, x_fp)
-        X_b = self._select_features(self.track_b["model_name"], x_phys, x_fp)
-
+        X_a = self._select_features(self.track_a["feature_set"], x_phys, x_pos, x_fp)
         casr_probs = self.track_a["model"].predict_proba(X_a)[:, 1]
-        pu_scores = self._predict_track_b_raw(X_b)
+
+        pec50_preds = None
+        if self.track_a_pec50 is not None:
+            X_q = self._select_features(self.track_a_pec50["feature_set"], x_phys, x_pos, x_fp)
+            pec50_preds = self.track_a_pec50["model"].predict(X_q)
+
+        pu_scores, pu_pcts, pu_branches = self._predict_track_b_batch(x_phys, x_pos, x_fp)
         ad_a_arr = max_tanimoto(fps, self.casr_train_fps)
         ad_b_arr = max_tanimoto(fps, self.sensory_pos_fps)
 
@@ -383,9 +455,8 @@ class DualTrackPredictor:
             smi = parsed.isomeric_smiles
             c_prob = float(casr_probs[idx])
             pu_raw = float(pu_scores[idx])
-            pu_pct = float(
-                np.mean(self.u_ref < pu_raw) + 0.5 * np.mean(self.u_ref == pu_raw)
-            )
+            pu_pct = float(pu_pcts[idx])
+            pu_branch = pu_branches[idx]
             ad_a = float(ad_a_arr[idx])
             ad_b = float(ad_b_arr[idx])
 
@@ -442,19 +513,27 @@ class DualTrackPredictor:
                 if name in ("tpsa", "clogp", "hbd", "hba", "chiral_centers", "gamma_glu_motif", "amide_bonds")
             }
 
+            in_domain_eff = in_casr_domain or in_casr_train
+            pred_pec50 = round(float(pec50_preds[idx]), 2) if (pec50_preds is not None and in_domain_eff) else None
+            pred_ec50_uM = round(float(10.0 ** (6.0 - float(pec50_preds[idx]))), 2) if pred_pec50 is not None else None
+
             results.append({
                 "structure": parsed.to_dict(),
                 "svg": render_mol_svg(mol) if include_svg else None,
                 "track_a": {
                     "casr_prob": round(c_prob, 4),
+                    "pred_pec50": pred_pec50,
+                    "pred_ec50_uM": pred_ec50_uM,
                     "threshold": CASR_PROB_THRESHOLD,
+                    "calibrated_threshold": float(self.track_a.get("calibrated_threshold", 0.61)),
                     "above_threshold": c_prob >= CASR_PROB_THRESHOLD,
                     "ad_tanimoto": round(ad_a, 4),
                     "ad_light": ad_light,
                     "ad_code": ad_code,
-                    "in_domain": in_casr_domain or in_casr_train,
+                    "in_domain": in_domain_eff,
                 },
                 "track_b": {
+                    "branch": pu_branch,
                     "sensory_pu_score": round(pu_raw, 4),
                     "sensory_pct": round(pu_pct, 4),
                     "top_percent": round((1.0 - pu_pct) * 100.0, 1),

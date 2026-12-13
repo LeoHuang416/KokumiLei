@@ -41,12 +41,26 @@ L_MONOMERS: dict[str, str] = {
     "K": "N[C@@H](CCCCN)C(=O)",
     "R": "N[C@@H](CCCNC(=N)N)C(=O)",
     "H": "N[C@@H](Cc1c[nH]cn1)C(=O)",
-    # Nonstandard residues observed in hCaSR / kokumi literature
+    # Nonstandard residues observed in hCaSR / kokumi literature & patents
     "[Nva]": "N[C@@H](CCC)C(=O)",
     "[Abu]": "N[C@@H](CC)C(=O)",
     "[Orn]": "N[C@@H](CCCN)C(=O)",
     "[β-Ala]": "NCCC(=O)",
+    "[tLeu]": "N[C@@H](C(C)(C)C)C(=O)",
+    "[Aib]": "NC(C)(C)C(=O)",
+    "[Cle]": "NC1(CCCC1)C(=O)",
+    "[Pen]": "N[C@@H](C(C)(C)S)C(=O)",
+    "[Met(O)]": "N[C@@H](CCS(=O)C)C(=O)",
     "[Cys(SMe)]": "N[C@@H](CSC)C(=O)",
+    "[Cys(SEt)]": "N[C@@H](CSCC)C(=O)",
+    "[Cys(SPr)]": "N[C@@H](CSCCC)C(=O)",
+    "[Cys(SAllyl)]": "N[C@@H](CSCC=C)C(=O)",
+    "[Cys(SPe)]": "N[C@@H](CS/C=C/C)C(=O)",
+    "[Cys(SMe)(O)]": "N[C@@H](CS(=O)C)C(=O)",
+    "[Cys(SEt)(O)]": "N[C@@H](CS(=O)CC)C(=O)",
+    "[Cys(SPr)(O)]": "N[C@@H](CS(=O)CCC)C(=O)",
+    "[Cys(SAllyl)(O)]": "N[C@@H](CS(=O)CC=C)C(=O)",
+    "[Cys(SPe)(O)]": "N[C@@H](CS(=O)/C=C/C)C(=O)",
     "[Cys(SNO)]": "N[C@@H](CSN=O)C(=O)",
 }
 
@@ -75,7 +89,21 @@ D_MONOMERS: dict[str, str] = {
     "[Abu]": "N[C@H](CC)C(=O)",
     "[Orn]": "N[C@H](CCCN)C(=O)",
     "[β-Ala]": "NCCC(=O)",
+    "[tLeu]": "N[C@H](C(C)(C)C)C(=O)",
+    "[Aib]": "NC(C)(C)C(=O)",
+    "[Cle]": "NC1(CCCC1)C(=O)",
+    "[Pen]": "N[C@H](C(C)(C)S)C(=O)",
+    "[Met(O)]": "N[C@H](CCS(=O)C)C(=O)",
     "[Cys(SMe)]": "N[C@H](CSC)C(=O)",
+    "[Cys(SEt)]": "N[C@H](CSCC)C(=O)",
+    "[Cys(SPr)]": "N[C@H](CSCCC)C(=O)",
+    "[Cys(SAllyl)]": "N[C@H](CSCC=C)C(=O)",
+    "[Cys(SPe)]": "N[C@H](CS/C=C/C)C(=O)",
+    "[Cys(SMe)(O)]": "N[C@H](CS(=O)C)C(=O)",
+    "[Cys(SEt)(O)]": "N[C@H](CS(=O)CC)C(=O)",
+    "[Cys(SPr)(O)]": "N[C@H](CS(=O)CCC)C(=O)",
+    "[Cys(SAllyl)(O)]": "N[C@H](CS(=O)CC=C)C(=O)",
+    "[Cys(SPe)(O)]": "N[C@H](CS(=O)/C=C/C)C(=O)",
     "[Cys(SNO)]": "N[C@H](CSN=O)C(=O)",
 }
 
@@ -84,18 +112,22 @@ CTERM_ONLY_L: dict[str, str] = {
     "[Tau]": "NCCS(=O)(=O)O",
     "[Val-NH2]": "N[C@@H](C(C)C)C(=O)N",
     "[Val-ol]": "N[C@@H](C(C)C)CO",
+    "[GlyA]": "OCC(=O)O",
+    "[LacA]": "O[C@@H](C)C(=O)O",
 }
 
 CTERM_ONLY_D: dict[str, str] = {
     "[Tau]": "NCCS(=O)(=O)O",
     "[Val-NH2]": "N[C@H](C(C)C)C(=O)N",
     "[Val-ol]": "N[C@H](C(C)C)CO",
+    "[GlyA]": "OCC(=O)O",
+    "[LacA]": "O[C@H](C)C(=O)O",
 }
 
 GAMMA_GLU_L = "N[C@H](C(=O)O)CCC(=O)"
 GAMMA_GLU_D = "N[C@@H](C(=O)O)CCC(=O)"
 
-ACHIRAL_TOKENS = {"G", "[β-Ala]", "[Tau]"}
+ACHIRAL_TOKENS = {"G", "[β-Ala]", "[Tau]", "[Aib]", "[Cle]", "[GlyA]"}
 
 NONSTANDARD_ALIASES: dict[str, str] = {
     "nva": "[Nva]",
@@ -110,10 +142,35 @@ NONSTANDARD_ALIASES: dict[str, str] = {
     "valnh2": "[Val-NH2]",
     "val-ol": "[Val-ol]",
     "valol": "[Val-ol]",
+    "tleu": "[tLeu]",
+    "t-leu": "[tLeu]",
+    "aib": "[Aib]",
+    "cle": "[Cle]",
+    "pen": "[Pen]",
+    "met(o)": "[Met(O)]",
     "cys(sme)": "[Cys(SMe)]",
+    "cys(s-me)": "[Cys(SMe)]",
     "s-me-c": "[Cys(SMe)]",
+    "cys(set)": "[Cys(SEt)]",
+    "cys(s-et)": "[Cys(SEt)]",
+    "cys(spr)": "[Cys(SPr)]",
+    "cys(s-pr)": "[Cys(SPr)]",
+    "cys(sallyl)": "[Cys(SAllyl)]",
+    "cys(s-allyl)": "[Cys(SAllyl)]",
+    "cys(spe)": "[Cys(SPe)]",
+    "pec": "[Cys(SPe)]",
+    "cys(sme)(o)": "[Cys(SMe)(O)]",
+    "cys(s-me)(o)": "[Cys(SMe)(O)]",
+    "cys(set)(o)": "[Cys(SEt)(O)]",
+    "cys(spr)(o)": "[Cys(SPr)(O)]",
+    "cys(sallyl)(o)": "[Cys(SAllyl)(O)]",
+    "cys(spe)(o)": "[Cys(SPe)(O)]",
     "cys(sno)": "[Cys(SNO)]",
     "s-no-c": "[Cys(SNO)]",
+    "glya": "[GlyA]",
+    "gly-a": "[GlyA]",
+    "laca": "[LacA]",
+    "lac-a": "[LacA]",
 }
 
 THREE_TO_ONE: dict[str, str] = {
@@ -208,8 +265,12 @@ def parse_sequence_shorthand(raw: str) -> tuple[list[str], list[int], list[int]]
     low_clean = re.sub(r"\s+", "", text).lower()
     if low_clean in ("gsh", "glutathione"):
         return ["E", "C", "G"], [1], []
+    if low_clean in ("hgsh", "homoglutathione"):
+        return ["E", "C", "[β-Ala]"], [1], []
     if low_clean in ("s-methylglutathione", "s-methyl-gsh", "smgsh"):
         return ["E", "[Cys(SMe)]", "G"], [1], []
+    if low_clean in ("s-allylglutathione", "s-allyl-gsh"):
+        return ["E", "[Cys(SAllyl)]", "G"], [1], []
 
     # Normalize unicode Greek letters & dashes
     norm = (

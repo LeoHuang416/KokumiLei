@@ -19,9 +19,9 @@ app_port: 7860
 
 **KokumiLei** is an open-source, SMILES-native web server and CLI screening tool built on a **Dual-Track Kokumi Peptide Modeling Framework** that strictly decouples receptor mechanism from human sensory perception:
 
-- **Track A (`hCaSR` Receptor Activation — RBF-SVM)**: Trained on **92** conflict-free experimentally assayed hCaSR chemical entities (58 active / 34 inactive, 81 sequence groups) using **535-dim SMILES-native features** (23 RDKit physicochemical & functional-group SMARTS descriptors + 512-bit chiral Morgan fingerprints). Nested grouped CV: **AP = 0.854**, **AUROC = 0.843**, **MCC = 0.555**; blind external lab validation (Yamamoto 2020 poly-γ-Glu series): **Spearman ρ = 1.000**.
-- **Track B (Human Sensory Kokumi Ranking — PU-Bagging RF)**: Trained on **65** full-text confirmed human sensory positives across **14 independent studies** (24 γ-peptides / 41 non-γ peptides; incorporating matured Gouda cheese, overfermented cocoa, enzyme-modified butter, *Agaricus bisporus*, and Ajinomoto wheat-gluten patent `US7615244B2`) and **939** unlabeled background peptides via Positive-Unlabeled Bagging, with **9** single-peptide conditional sensory negatives across **4 independent studies** held out for zero-pseudo-negative auditing. Leave-One-Study-Out CV: **PU-AUROC = 0.576**, **EF@10% = 2.3×** (γ-peptides `0.836`, non-γ peptides `0.424`); orthogonal blind validation places unseen CaSR-active peptides at **85.7%** median percentile while other-taste controls stay suppressed at **37.2%**.
-- **Applicability Domain (AD) Gating & Curated Evidence Registry**: Every prediction reports chiral-Morgan **Max Tanimoto** similarity with a three-state traffic light (`In-Domain` ≥ 0.55 / `Borderline` 0.40–0.55 / `Out-of-Domain` < 0.40 or len > 5), includes a dedicated `Tier2_BorderlineAD_CaSR_Lead` tier (`CaSR ≥ 0.78` in amber AD) to avoid hard-cliff false drops, ships Phase 0 matched glycopeptide pairs (`data/modified_peptide_pairs.tsv`), and automatically flags exact matches against curated literature/patent positives, conditional sensory negatives, or experimentally hCaSR-inactive/conflicting peptides.
+- **Track A (`hCaSR` Receptor Activation — RBF-SVM 571d + HEK-293 `pEC50`)**: Trained on **114** conflict-free experimentally assayed hCaSR chemical entities (80 active / 34 inactive, 101 sequence groups; incorporating `US8420144B2`/`EP2415359B1` nonstandard residues & depsipeptides) using **571-dim SMILES-native features** (23 RDKit physicochemical/SMARTS + **36 position-aware peptide backbone/P1–P3/C-term descriptors** + 512-bit chiral Morgan fingerprints). Nested grouped CV: **AP = 0.903**, **AUROC = 0.857**, **Brier = 0.131**, **MCC = 0.604** (L-isomer AUROC = **0.829**); includes an in-domain quantitative **HEK-293 `pEC50` ExtraTrees regressor** (`phys_pos_59`, n = 36 uniform assays, 5-fold GroupKFold **Spearman ρ = 0.745**, **R² = 0.469**, **MAE = 0.666**).
+- **Track B (Human Sensory Kokumi Ranking — Decoupled Dual-Stratum PU `B-γ` / `B-α`)**: Trained on **90** full-text confirmed human sensory positives across **19 studies** (49 γ-peptides / 41 non-γ peptides) and **935** unlabeled background peptides, automatically routed by SMILES-native `gamma_glu_motif` into **`B-γ` (`phys_pos_59`)** vs **`B-α` (`physchem_23`)** specialists (eliminating γ-scaffold dominance with zero endpoint leakage), with **12** single-peptide conditional sensory negatives across **5 studies** held out for zero-pseudo-negative auditing. Leave-One-Study-Out CV: **PU-AUROC = 0.795**, **EF@10% = 6.0×** (γ-peptides **0.972**, non-γ peptides **0.583**); **zero-pseudo-negative α-stratum AUROC = 0.759** (`p = 0.0082`, overall `0.748`, `p = 0.0027`); orthogonal blind validation places unseen CaSR-active peptides at **94.7%** median percentile while other-taste controls remain neutral (**55.5%**, `p = 0.452`).
+- **Applicability Domain (AD) Gating & Curated Evidence Registry**: Every prediction reports chiral-Morgan **Max Tanimoto** similarity with a three-state traffic light (`In-Domain` ≥ 0.55 / `Borderline` 0.40–0.55 / `Out-of-Domain` < 0.40 or len > 5), includes a dedicated `Tier2_BorderlineAD_CaSR_Lead` tier (`CaSR ≥ 0.80` in amber AD, safely above the SVM-571 far-field asymptote `~0.775`), suppresses quantitative `pEC50` outside green AD, ships **20** Phase 0 matched modified/glycopeptide/depsipeptide pairs (`data/modified_peptide_pairs.tsv`), and exports a P1 3D docking manifest (`data/casr_docking_manifest.csv`) for hCaSR PDB `5K5S`/`7M3G`.
 
 ### Key Features
 
@@ -101,15 +101,16 @@ KokumiLei/
 ├── Dockerfile              # Ready for Hugging Face Spaces / Render
 ├── requirements.txt
 ├── core/
-│   ├── features.py         # 23 RDKit physchem/SMARTS + 512 chiral Morgan + Tanimoto AD
+│   ├── features.py         # 23 RDKit physchem/SMARTS + 36 position-aware + 512 chiral Morgan + Tanimoto AD
 │   ├── peptide_parser.py   # Stereochemical peptide sequence -> Isomeric SMILES builder
-│   ├── predictor.py        # Dual-Track inference engine, evidence lookup & 2D SVG renderer
+│   ├── predictor.py        # Dual-Track inference engine, pEC50, evidence lookup & 2D SVG renderer
 │   └── batch_io.py         # CSV/XLSX/TXT/FASTA ingestion & styled Excel/CSV export
 ├── routers/
 │   ├── dual_track.py       # Active Dual-Track API endpoints
 │   └── conjugate.py        # Reserved v0.2 router for glycosylated/modified peptides
 ├── models/
 │   ├── casr_model.joblib
+│   ├── casr_pec50_model.joblib
 │   ├── sensory_pu_model.joblib
 │   └── refit_models.py     # Deterministic cross-version model refit script
 ├── data/                   # Audited open datasets, evaluation JSONs & batch template
@@ -122,8 +123,8 @@ KokumiLei/
 
 **KokumiLei** 是面向厚味（Kokumi）肽筛选的双轨预测网页与命令行脚本工具：
 
-- **轨道 A（Track A｜纯实测 hCaSR 激活预测，RBF-SVM）**：基于 92 条无跨体系冲突的实测 hCaSR 化学体，采用 535 维 SMILES 原生特征（已修复 `gamma_glu_motif` SMARTS 对 C 端 Gln 误匹配），嵌套分组交叉验证 AP = 0.854、AUROC = 0.843、MCC = 0.555。
-- **轨道 B（Track B｜人体感官 Kokumi PU 排序，PU-Bagging RF）**：基于跨 **14 项独立研究**的 **65 条全文人体感官阳性**（24 条 γ-肽 + 41 条非 γ-肽，含高达奶酪、过发酵可可豆、酶改性黄油、双孢蘑菇与 `US7615244B2` 麦麸糖肽专利全文核验）与 **939 条未标注背景肽**（另留出 4 项研究的 9 条单肽条件性感官阴性做零伪阴性审计，并同步收录 `data/modified_peptide_pairs.tsv` 糖肽配对表），严格留一研究验证（LOSO）Top-10% 富集达 **2.3×**，正交盲验未见 CaSR 活性中位分位达 **85.7%**。
+- **轨道 A（Track A｜纯实测 hCaSR 激活预测，RBF-SVM `combined_571` + 定量 HEK-293 `pEC50`）**：基于 **114** 条无跨体系冲突的实测 hCaSR 化学体（80 阳 / 34 阴，101 序列组），新增 **36 维 SMILES 原生位置感知肽特征**（总 571 维），嵌套分组交叉验证 **AP = 0.903、AUROC = 0.857、Brier = 0.131、MCC = 0.604**（纯 L-异构体 AUROC = **0.829**）；并附带基于 36 条统一 HEK-293 `EC50` 肽的 `ExtraTrees (phys_pos_59)` 定量回归（GroupKFold **Spearman ρ = 0.745、R² = 0.469、MAE = 0.666**，仅在域内绿灯展示）。
+- **轨道 B（Track B｜人体感官解耦双层 PU 排序，`PU_Decoupled_DualStratum`）**：基于跨 **19 项研究**的 **90 条全文人体感官阳性**（49 γ / 41 非 γ）与 **935 条未标注背景肽**，按 SMILES 原生 `gamma_glu_motif` 自动路由至 **`B-γ`（`phys_pos_59`）** 与 **`B-α`（`physchem_23`）** 双支线（另留出 5 项研究的 12 条单肽条件性感官阴性做零伪阴性审计），严格留一研究验证（LOSO）**PU-AUROC 跃升至 0.795、Top-10% 富集达 6.0×**（γ-肽 **0.972**、非 γ-肽 **0.583**），**α-层零伪阴性实测 AUROC 达 0.759（$p = 0.0082$）**，正交盲验未见 CaSR 活性中位分位达 **94.7%**。
 - **核心交互特性**：
   - 精细肽序列位点辅助器：支持点击残基一键切换 **α / γ-谷氨酰键** 与 **L / D 立体构型**，支持常用非标准残基及 SMILES 直接输入；
   - 双轨评分卡内嵌 **RDKit 2D 矢量分子结构图（SVG）**、三色 Tanimoto 适用域警示灯与文献证据库自动比对；
