@@ -26,6 +26,9 @@ app_port: 7860
 ### Key Features
 
 - **Interactive Peptide Sequence Builder**: Supports 1-letter, 3-letter IUPAC, shorthand (`γ-EVG`, `g-EEEY`, `GSH`, `g-dE-V-G`), and curated nonstandard residues (`[Nva]`, `[Abu]`, `[Orn]`, `[β-Ala]`, `[Cys(SMe)]`, `[Val-NH2]`), with per-residue click toggles for **α/γ-Glu linkages** and **L/D stereoisomers**, plus direct **SMILES mode** for glycosylated or chemically modified peptides.
+- **P1 / P1.5 3D Docking & Physical Filter Workbench (`02 · 3D Physical Filter`)**:
+  - **Works everywhere (Local & Cloud/Docker)**: Built-in **114-peptide P1 rigid docking library** (`5K5S_VFT` / `7M3G_VFT` / `7M3G_7TM`) + **28-peptide P1.5 cliff MD/MM-GBSA library**, live **Stage A Fast Physical Filter** (pH 7.4 zwitterion ETKDGv3 + MMFF94s + dual-receptor Kabsch N-terminal anchoring → `anc_cb_cos` & `anc_strain_kcal`), interactive **3Dmol.js** complex viewer highlighting `Thr145/Ser147/Ala168/Ser170/Tyr218/Glu297` & crystal L-Trp, and one-click `.PDB`/`.SDF` download.
+  - **Auto-unlocks on local GPU/Vina**: Automatically detects local `AutoDock Vina + Meeko` (anchored scoring) and local `OpenMM + OpenFF Sage 2.2.1 + NAGL + PDBFixer` GPU (`CUDA`/`OpenCL`) to run asynchronous **Stage B Explicit-Water TIP3P MD + 4-Component OBC2 MM-GBSA** (`md_pocket_rmsd_A`, `md_nt_rmsd_final`, 4-light cliff verdict), while gracefully degrading on CPU-only Docker / Hugging Face Spaces without bloating container images.
 - **Publication-Grade 2D Structure SVG**: Real-time RDKit 2D molecular rendering with stereo wedges and highlighted γ-glutamyl motifs, downloadable as SVG.
 - **Collapsible Batch Screening**: Upload `.csv`, `.xlsx`, `.txt`, or `.fasta` (up to 500 peptides per batch), filter by Dual-Track Priority Tier, click any row to inspect its 2D structure and scorecard, and export color-coded Excel (`.xlsx`) or CSV.
 - **Multi-Page Modular Architecture**: Includes browser-persisted prediction history, a Methods & Validation page, and a reserved `v0.2` modular slot (`routers/conjugate.py`) for upcoming glycosylated / group-conjugated peptide prediction (`ΔKokumi`, `ΔCaSR`, and multi-bioactivity).
@@ -76,6 +79,11 @@ python predict_cli.py --input data/sample_batch.csv --output predictions.xlsx
 | `POST` | `/api/batch` | Multipart upload (`.csv`/`.xlsx`/`.txt`/`.fasta`) batch prediction |
 | `POST` | `/api/export` | Export prediction payload to styled `.xlsx` or `.csv` |
 | `GET` | `/api/methods` | Verified nested CV / LOSO metrics and AD thresholds |
+| `GET` | `/api/3d/capabilities` | Detect Stage A RDKit, local AutoDock Vina, and local GPU OpenMM MD readiness |
+| `GET` | `/api/3d/library` | Retrieve precomputed P1 (114-peptide) and P1.5 (28-cliff MD/MM-GBSA) benchmarks |
+| `POST` | `/api/3d/jobs` | Launch asynchronous Stage A fast filter or Stage A+B GPU explicit-water MD job |
+| `GET` | `/api/3d/jobs/{job_id}` | Poll live job progress (`0–100%`), 4-light verdict, and 3D complex payload |
+| `GET` | `/api/3d/jobs/{job_id}/download` | Download `.pdb` (5K5S pocket + ligand complex) or `.sdf` ligand pose |
 | `GET` | `/api/conjugate/roadmap` | Reserved v0.2 modified/glycosylated peptide module contract |
 
 ---
@@ -104,9 +112,11 @@ KokumiLei/
 │   ├── features.py         # 23 RDKit physchem/SMARTS + 36 position-aware + 512 chiral Morgan + Tanimoto AD
 │   ├── peptide_parser.py   # Stereochemical peptide sequence -> Isomeric SMILES builder
 │   ├── predictor.py        # Dual-Track inference engine, pEC50, evidence lookup & 2D SVG renderer
+│   ├── structure3d.py      # P1/P1.5 3D engine (Stage A RDKit, optional local Vina & GPU OpenMM MD)
 │   └── batch_io.py         # CSV/XLSX/TXT/FASTA ingestion & styled Excel/CSV export
 ├── routers/
 │   ├── dual_track.py       # Active Dual-Track API endpoints
+│   ├── structure3d.py      # 3D docking, physical filter async jobs, precomputed library & PDB/SDF export
 │   └── conjugate.py        # Reserved v0.2 router for glycosylated/modified peptides
 ├── models/
 │   ├── casr_model.joblib

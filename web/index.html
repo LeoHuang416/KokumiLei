@@ -16,9 +16,9 @@
         <div>
           <div class="brand-title">
             <span>KokumiLei</span>
-            <span class="version-pill">v1.0</span>
+            <span class="version-pill">v1.1</span>
           </div>
-          <div class="brand-sub" data-i18n="brandSub">双轨 Kokumi 肽预测服务器 · hCaSR 机制 + 人体感官 PU</div>
+          <div class="brand-sub" data-i18n="brandSub">双轨 Kokumi 肽预测服务器 · hCaSR 机制 + 人体感官 PU + 3D 物理滤网</div>
         </div>
       </div>
 
@@ -27,13 +27,18 @@
           <span class="nav-idx">01</span>
           <span data-i18n="navPredict">母肽双轨预测</span>
         </button>
-        <button class="nav-tab" data-page="conjugate" type="button">
+        <button class="nav-tab" data-page="structure3d" type="button">
           <span class="nav-idx">02</span>
+          <span data-i18n="navStructure3d">3D 物理滤网</span>
+          <span class="nav-badge">3D</span>
+        </button>
+        <button class="nav-tab" data-page="conjugate" type="button">
+          <span class="nav-idx">03</span>
           <span data-i18n="navConjugate">基团修饰预测</span>
           <span class="nav-badge" data-i18n="badgeSoon">规划中</span>
         </button>
         <button class="nav-tab" data-page="methods" type="button">
-          <span class="nav-idx">03</span>
+          <span class="nav-idx">04</span>
           <span data-i18n="navMethods">方法与模型</span>
         </button>
       </nav>
@@ -264,6 +269,9 @@
                   </div>
                   <p id="tierRationale" class="tier-rationale"></p>
                   <div id="evidenceLinks" class="evidence-links hidden"></div>
+                  <div class="tier-banner-actions">
+                    <button id="btnSendTo3d" class="btn-3d-jump" type="button" data-i18n="btnSendTo3d">3D 物理复核 →</button>
+                  </div>
                 </div>
               </div>
 
@@ -392,7 +400,180 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 2: MODIFIED / CONJUGATED PEPTIDES (ROADMAP v0.2) ==================== -->
+    <!-- ==================== PAGE 2: 3D DOCKING & PHYSICAL FILTER (P1 / P1.5) ==================== -->
+    <section id="page-structure3d" class="page-view">
+      <div class="grid-3d">
+        <!-- LEFT CONTROL PANEL -->
+        <aside class="col-left">
+          <div class="card panel-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" data-i18n="s3dTitle">3D 对接与物理滤网控制面板</h2>
+              </div>
+              <div class="mode-toggle" role="tablist">
+                <button id="s3dModeSeqBtn" class="mode-btn active" type="button" data-i18n="modeSequence">肽序列</button>
+                <button id="s3dModeSmiBtn" class="mode-btn" type="button">SMILES</button>
+              </div>
+            </div>
+
+            <div class="panel-body">
+              <div id="s3dCapStrip" class="cap-strip"></div>
+
+              <!-- SEQUENCE INPUT -->
+              <div id="s3dSeqPanel">
+                <label class="field-label" for="s3dSeqInput" data-i18n="s3dSeqLabel">肽序列（支持 γ-/D- 简写及非标准残基）</label>
+                <input id="s3dSeqInput" class="text-input mono" type="text" value="γ-EVG" placeholder="γ-EVG / γ-EVW / g-E-dV-G / a-EV" spellcheck="false" />
+              </div>
+
+              <!-- SMILES INPUT -->
+              <div id="s3dSmiPanel" class="hidden">
+                <label class="field-label" for="s3dSmiLabel" data-i18n="smilesNameLabel">分子名称（选填）</label>
+                <input id="s3dSmiLabel" class="text-input" type="text" placeholder="e.g. Glc-γ-EVG" />
+                <label class="field-label mt-8" for="s3dSmiInput" data-i18n="s3dSmiLabel">异构体 SMILES（支持任意修饰/糖基化肽）</label>
+                <textarea id="s3dSmiInput" class="text-area mono" rows="3" placeholder="CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O" spellcheck="false"></textarea>
+              </div>
+
+              <!-- CURATED CLIFF PRESETS -->
+              <div class="chip-section">
+                <div class="chip-label" data-i18n="s3dPresetLabel">悬崖对照快捷示例（点击秒查或重算）</div>
+                <div class="chip-row">
+                  <button class="example-btn s3d-preset" data-seq="γ-EVG" data-cliff="cliff_18" type="button"><span class="mono">γ-EVG</span><small>活性对照</small></button>
+                  <button class="example-btn s3d-preset" data-seq="γ-EVW" data-cliff="cliff_01" type="button"><span class="mono">γ-EVW</span><small>P3位阻</small></button>
+                  <button class="example-btn s3d-preset" data-seq="γ-EVY" data-cliff="cliff_02" type="button"><span class="mono">γ-EVY</span><small>脱锚悬崖</small></button>
+                  <button class="example-btn s3d-preset" data-seq="g-E-dV-G" data-cliff="cliff_07" type="button"><span class="mono">g-E-dV-G</span><small>手性悬崖</small></button>
+                  <button class="example-btn s3d-preset" data-seq="a-EV" data-cliff="cliff_05" type="button"><span class="mono">a-EV</span><small>骨架悬崖</small></button>
+                  <button class="example-btn s3d-preset" data-seq="γ-ED" data-cliff="cliff_10" type="button"><span class="mono">KO235</span><small>去溶剂化</small></button>
+                </div>
+              </div>
+
+              <!-- STAGE SELECTOR -->
+              <div class="chip-section">
+                <div class="chip-label" data-i18n="s3dStageLabel">选择物理滤网深度</div>
+                <div class="stage-radio-group">
+                  <label id="s3dOptA" class="stage-option is-selected">
+                    <input type="radio" name="s3dStage" value="stage_a" checked />
+                    <div>
+                      <div class="stage-opt-title" data-i18n="s3dStageAName">Stage A · N-端锚定快速滤网</div>
+                      <div class="stage-opt-desc" data-i18n="s3dStageADesc">全环境可用（~5–15 秒）：双受体 5K5S/7M3G Cβ 对齐 + 构象内应变 + 锚定打分</div>
+                    </div>
+                  </label>
+                  <label id="s3dOptB" class="stage-option">
+                    <input type="radio" name="s3dStage" value="stage_b_md" id="s3dRadioB" />
+                    <div>
+                      <div class="stage-opt-title" data-i18n="s3dStageBName">Stage A + B · GPU 显式水 MD 深度滤网</div>
+                      <div id="s3dStageBDesc" class="stage-opt-desc" data-i18n="s3dStageBDesc">本地 GPU 解锁（~75 秒异步）：TIP3P 显式水诱导契合 + 口袋畸变 + 末端漂移 + 4 分量 MM-GBSA</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <label class="check-row">
+                <input id="s3dPreferCache" type="checkbox" checked />
+                <span data-i18n="s3dPreferCache">命中 28 条预计算悬崖库时优先秒载（取消勾选可强制实时重算）</span>
+              </label>
+              <label id="s3dVinaRow" class="check-row">
+                <input id="s3dUseVina" type="checkbox" checked />
+                <span data-i18n="s3dUseVina">启用本地 AutoDock Vina 锚定局部打分</span>
+              </label>
+
+              <div id="s3dProgressCard" class="progress-card hidden">
+                <div class="progress-head">
+                  <span id="s3dProgressStage">Running...</span>
+                  <span id="s3dProgressPct" class="mono">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="s3dProgressFill" class="progress-fill"></div>
+                </div>
+                <div id="s3dProgressMsg" class="progress-msg"></div>
+              </div>
+
+              <div id="s3dErrorBox" class="inline-error hidden mt-8"></div>
+            </div>
+
+            <div class="panel-footer">
+              <button id="btnRun3d" class="btn-primary" type="button">
+                <span data-i18n="s3dRunBtn">运行 3D 物理滤网</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT MAIN 3D WORKSPACE -->
+        <section class="col-center">
+          <!-- Verdict + Four-Light Scorecard -->
+          <div class="card scorecard-card">
+            <div id="s3dEmptyState" class="empty-state">
+              <div class="empty-title" data-i18n="s3dEmptyTitle">选择左侧示例、输入任意肽，或点击下方 28 肽悬崖库行立即查看 3D 复合物</div>
+              <p class="muted-text" data-i18n="s3dEmptyDesc">
+                针对 2D 机器学习最难分辨的位阻、骨架、手性与去溶剂化活性悬崖，通过 N-端头基锚定与显式水诱导契合 MD 进行送样前四灯物理排雷。
+              </p>
+            </div>
+
+            <div id="s3dResultWrap" class="hidden">
+              <div id="s3dVerdictBanner" class="tier-banner">
+                <div class="tier-banner-main">
+                  <div class="tier-headline">
+                    <span id="s3dVerdictBadge" class="tier-badge"></span>
+                    <h2 id="s3dResultTitle" class="result-title mono"></h2>
+                    <span id="s3dSourcePill" class="meta-pill mono"></span>
+                  </div>
+                  <p id="s3dVerdictDesc" class="tier-rationale"></p>
+                </div>
+              </div>
+
+              <!-- 4-Light Physical Filter KPI Grid -->
+              <div id="s3dLightsGrid" class="lights-grid"></div>
+
+              <!-- Secondary Biophysical Telemetry (MM-GBSA, vdW, GB desolv, Vina, Dual Anchor) -->
+              <div id="s3dTelemetryStrip" class="telemetry-strip"></div>
+              <div id="s3dCaveatBox" class="muted-text mt-8" style="font-size: 11.8px;"></div>
+            </div>
+          </div>
+
+          <!-- Interactive 3Dmol.js Complex Viewer Card -->
+          <div id="s3dViewerCard" class="card viewer-card hidden">
+            <div class="card-head">
+              <h3 class="card-title" data-i18n="s3dViewerTitle">hCaSR 5K5S VFT 正构口袋 3D 交互复合物视图</h3>
+              <div class="viewer-toolbar">
+                <button id="btn3dResetView" class="mini-btn" type="button" data-i18n="s3dBtnReset">重置视角</button>
+                <button id="btn3dToggleSurf" class="mini-btn" type="button" data-i18n="s3dBtnSurface">切换口袋表面</button>
+                <button id="btn3dToggleTrp" class="mini-btn" type="button" data-i18n="s3dBtnTrp">L-Trp 锚点参考</button>
+                <button id="btn3dToggleLabels" class="mini-btn" type="button" data-i18n="s3dBtnLabels">锚定残基标签</button>
+                <button id="btn3dDlPdb" class="mini-btn" type="button" data-i18n="s3dBtnDlPdb">下载复合物 PDB</button>
+                <button id="btn3dDlSdf" class="mini-btn" type="button" data-i18n="s3dBtnDlSdf">下载配体 SDF</button>
+              </div>
+            </div>
+            <div id="mol3dCanvas" class="viewer-canvas"></div>
+            <div class="viewer-legend" data-i18n="s3dLegendText">
+              青色棍状：5K5S 关键锚定残基 (Thr145/Ser147/Ala168/Ser170/Tyr218/Glu297) · 灰细线：共晶 L-Trp 参考 · 彩色球棍：当前配体
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- BOTTOM FULL-WIDTH PRECOMPUTED 3D BENCHMARK EXPLORER -->
+      <div class="card lib-card-3d">
+        <div class="card-head">
+          <h2 class="card-title" data-i18n="s3dLibTitle">预计算 3D 基准库检索（点击 28 肽行瞬间加载 3D 复合物）</h2>
+          <span id="s3dLibSummaryPill" class="meta-pill mono">P1.5 AUROC 0.739 / 0.844 · P1 570/570</span>
+        </div>
+        <div class="lib-controls">
+          <div class="tab-strip">
+            <button id="tabLibP15" class="tab-btn active" type="button" data-i18n="s3dTabP15">P1.5 悬崖肽深度库 (28)</button>
+            <button id="tabLibP1" class="tab-btn" type="button" data-i18n="s3dTabP1">P1 全库刚性对接表 (114)</button>
+          </div>
+          <input id="s3dLibSearch" class="text-input lib-search" type="text" placeholder="按编号、序列或悬崖类型筛选..." />
+        </div>
+        <div class="table-wrap" style="max-height: 360px; overflow-y: auto;">
+          <table class="data-table">
+            <thead id="s3dLibHead"></thead>
+            <tbody id="s3dLibBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 3: MODIFIED / CONJUGATED PEPTIDES (ROADMAP v0.2) ==================== -->
     <section id="page-conjugate" class="page-view">
       <div class="doc-container">
         <div class="card hero-banner-card">
@@ -490,13 +671,15 @@
   <footer class="server-footer">
     <div class="footer-inner">
       <span data-i18n="footerLeft">KokumiLei · SMILES-Native Dual-Track Kokumi Peptide Server</span>
-      <span class="mono">Track A (hCaSR RBF-SVM) + Track B (Sensory PU-RF) · RDKit 2D SVG</span>
+      <span class="mono">Track A (hCaSR RBF-SVM) + Track B (Sensory PU) + P1.5 3D Filter · RDKit + 3Dmol.js</span>
     </div>
   </footer>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="https://3dmol.org/build/3Dmol-min.js"></script>
   <script src="/static/i18n.js"></script>
+  <script src="/static/structure3d.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

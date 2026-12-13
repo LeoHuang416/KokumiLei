@@ -1,0 +1,128 @@
+{
+  "5K5S_VFT_TRP": {
+    "vina": {
+      "scoring": "vina",
+      "top1_score": -7.651,
+      "top1_rmsd": 0.852,
+      "best_mode_rmsd": 0.852,
+      "mode_scores": [
+        -7.651,
+        -7.63,
+        -7.501,
+        -7.373,
+        -7.246
+      ],
+      "mode_rmsds": [
+        0.852,
+        1.594,
+        4.35,
+        4.477,
+        4.875
+      ]
+    },
+    "vinardo": {
+      "scoring": "vinardo",
+      "top1_score": -6.32,
+      "top1_rmsd": 1.581,
+      "best_mode_rmsd": 0.78,
+      "mode_scores": [
+        -6.32,
+        -6.269,
+        -5.476,
+        -5.37,
+        -5.257
+      ],
+      "mode_rmsds": [
+        1.581,
+        0.78,
+        4.878,
+        1.219,
+        4.433
+      ]
+    }
+  },
+  "7M3G_VFT_TRP": {
+    "vina": {
+      "scoring": "vina",
+      "top1_score": -7.038,
+      "top1_rmsd": 1.42,
+      "best_mode_rmsd": 0.78,
+      "mode_scores": [
+        -7.038,
+        -6.966,
+        -6.776,
+        -6.686,
+        -6.657
+      ],
+      "mode_rmsds": [
+        1.42,
+        2.493,
+        0.78,
+        2.343,
+        4.2
+      ]
+    },
+    "vinardo": {
+      "scoring": "vinardo",
+      "top1_score": -6.166,
+      "top1_rmsd": 1.431,
+      "best_mode_rmsd": 0.814,
+      "mode_scores": [
+        -6.166,
+        -5.794,
+        -5.5,
+        -5.191,
+        -5.172
+      ],
+      "mode_rmsds": [
+        1.431,
+        0.814,
+        4.114,
+        2.736,
+        3.767
+      ]
+    }
+  },
+  "7M3G_7TM_H43": {
+    "vina": {
+      "scoring": "vina",
+      "top1_score": -9.458,
+      "top1_rmsd": 2.86,
+      "best_mode_rmsd": 0.87,
+      "mode_scores": [
+        -9.458,
+        -9.218,
+        -8.879,
+        -8.602,
+        -8.426
+      ],
+      "mode_rmsds": [
+        2.86,
+        0.87,
+        1.026,
+        1.185,
+        3.596
+      ]
+    },
+    "vinardo": {
+      "scoring": "vinardo",
+      "top1_score": -7.972,
+      "top1_rmsd": 0.799,
+      "best_mode_rmsd": 0.799,
+      "mode_scores": [
+        -7.972,
+        -7.557,
+        -7.538,
+        -7.005,
+        -6.949
+      ],
+      "mode_rmsds": [
+        0.799,
+        3.558,
+        4.632,
+        3.532,
+        1.525
+      ]
+    }
+  }
+}

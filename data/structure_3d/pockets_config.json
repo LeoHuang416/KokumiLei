@@ -1,0 +1,68 @@
+{
+  "5K5S_VFT_TRP": {
+    "receptor_pdb": "5K5S_chainA.pdb",
+    "receptor_pdbqt": "5K5S_receptor.pdbqt",
+    "native_ligand_pdb": "native_5K5S_TRP.pdb",
+    "native_ligand_name": "TRP",
+    "site_role": "primary_orthosteric_VFT_xray_2.60A",
+    "center": [
+      178.246,
+      47.862,
+      167.668
+    ],
+    "user_box_size": [
+      13.374,
+      18.154,
+      14.353
+    ],
+    "peptide_box_size": [
+      20.0,
+      20.0,
+      20.0
+    ]
+  },
+  "7M3G_VFT_TRP": {
+    "receptor_pdb": "7M3G_chainA.pdb",
+    "receptor_pdbqt": "7M3G_receptor.pdbqt",
+    "native_ligand_pdb": "native_7M3G_TRP.pdb",
+    "native_ligand_name": "TRP",
+    "site_role": "primary_orthosteric_VFT_cryoem_2.50A",
+    "center": [
+      187.636,
+      189.052,
+      266.255
+    ],
+    "user_box_size": [
+      20.0,
+      20.0,
+      20.0
+    ],
+    "peptide_box_size": [
+      20.0,
+      20.0,
+      20.0
+    ]
+  },
+  "7M3G_7TM_H43": {
+    "receptor_pdb": "7M3G_chainA.pdb",
+    "receptor_pdbqt": "7M3G_receptor.pdbqt",
+    "native_ligand_pdb": "native_7M3G_H43.pdb",
+    "native_ligand_name": "H43",
+    "site_role": "allosteric_7TM_evocalcet_control_cryoem_2.50A",
+    "center": [
+      211.714,
+      194.31,
+      169.306
+    ],
+    "user_box_size": [
+      16.312,
+      19.085,
+      17.637
+    ],
+    "peptide_box_size": [
+      18.0,
+      20.0,
+      18.0
+    ]
+  }
+}

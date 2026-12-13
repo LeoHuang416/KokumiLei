@@ -66,7 +66,10 @@ function applyLanguage() {
   renderHistoryList();
   if (state.roadmapData) renderRoadmapPage();
   if (state.methodsData) renderMethodsPage();
+  if (window.Structure3DUI) window.Structure3DUI.onLanguageChange();
 }
+
+window.KOKUMILEI_STATE_LANG = () => state.lang;
 
 function switchPage(pageName) {
   state.page = pageName;
@@ -76,6 +79,7 @@ function switchPage(pageName) {
   document.querySelectorAll(".page-view").forEach((sec) => {
     sec.classList.toggle("active", sec.id === `page-${pageName}`);
   });
+  if (pageName === "structure3d" && window.Structure3DUI) window.Structure3DUI.onEnterPage();
   if (pageName === "conjugate" && !state.roadmapData) loadRoadmap();
   if (pageName === "methods" && !state.methodsData) loadMethods();
 }
@@ -921,6 +925,18 @@ function initEvents() {
     $("smilesInput").value = SAMPLE_GLYCO_SMILES;
     await runSinglePrediction();
   });
+
+  // Jump from Page 01 Scorecard straight to Page 02 3D Physical Filter
+  const btn3dJump = $("btnSendTo3d");
+  if (btn3dJump) {
+    btn3dJump.addEventListener("click", async () => {
+      if (!state.currentPrediction) return;
+      switchPage("structure3d");
+      if (window.Structure3DUI) {
+        await window.Structure3DUI.receiveFromPredict(state.currentPrediction);
+      }
+    });
+  }
 
   // Predict CTA + Ctrl+Enter shortcut
   $("btnPredict").addEventListener("click", () => runSinglePrediction());

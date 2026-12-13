@@ -243,7 +243,65 @@ def test_live_http_server():
         st, cbytes = _http_post_json(f"{base}/api/export", {"format": "csv", "results": b["results"]})
         assert st == 200 and b"Tier1_DualTrack_HighPriority" in cbytes and b"Tier2_BorderlineAD_CaSR_Lead" in cbytes
 
+        # Verify P1 / P1.5 3D Physical Filter endpoints (capabilities, precomputed library, async jobs, PDB/SDF export)
+        with urllib.request.urlopen(f"{base}/api/3d/capabilities") as r:
+            c3 = json.loads(r.read())
+            assert c3["ok"] and c3["capabilities"]["stage_a_rdkit"] and c3["capabilities"]["assets_ready"]
+            assert c3["library_counts"]["p1_docking_n"] == 114 and c3["library_counts"]["p15_cliff_n"] == 28
+
+        with urllib.request.urlopen(f"{base}/api/3d/library") as r:
+            lib3 = json.loads(r.read())
+            assert len(lib3["p15_cliff"]) == 28 and len(lib3["p1_docking"]) == 114
+
+        with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_18") as r:
+            c18 = json.loads(r.read())["result"]
+            assert c18["verdict"]["verdict_code"] == "pass_all_4" and "HETATM" in c18["complex_pdb"]
+
+        with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_02") as r:
+            c02 = json.loads(r.read())["result"]
+            assert c02["verdict"]["verdict_code"] == "cliff_alert"
+
+        with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_18/download?fmt=pdb") as r:
+            pdb_bytes = r.read()
+            assert b"HETATM" in pdb_bytes and b"SER A 147" in pdb_bytes
+
+        # Instant cache job (γ-EVG)
+        st, body = _http_post_json(f"{base}/api/3d/jobs", {"mode": "sequence", "sequence": "γ-EVG", "stage": "stage_a", "prefer_precomputed": True})
+        assert st == 200
+        j_cache = json.loads(body)
+        assert j_cache["status"] == "done" and j_cache["instant_cache"] is True
+
+        # Live async Stage A job on unseen Tier 1 peptide γ-EVC (fast pure RDKit path)
+        st, body = _http_post_json(f"{base}/api/3d/jobs", {"mode": "sequence", "sequence": "γ-EVC", "stage": "stage_a", "use_vina": False, "prefer_precomputed": False})
+        assert st == 200
+        jid = json.loads(body)["job_id"]
+        j_final = None
+        for _ in range(90):
+            time.sleep(0.25)
+            with urllib.request.urlopen(f"{base}/api/3d/jobs/{jid}") as r:
+                j_final = json.loads(r.read())
+            if j_final["status"] in ("done", "error"):
+                break
+        assert j_final and j_final["status"] == "done", j_final
+        assert j_final["result"]["anchor_found"] is True and j_final["result"]["stage_a"]["ens_cb_cos"] > 0.90
+        with urllib.request.urlopen(f"{base}/api/3d/jobs/{jid}/download?fmt=sdf") as r:
+            assert b"M  END" in r.read()
+
+        # Blocked N-terminus glycopeptide diagnostic (no crash!)
+        st, body = _http_post_json(f"{base}/api/3d/jobs", {"mode": "smiles", "smiles": glyco, "label": "N-Glc-gEVG", "stage": "stage_a", "use_vina": False, "prefer_precomputed": False})
+        assert st == 200
+        jid_g = json.loads(body)["job_id"]
+        j_gly = None
+        for _ in range(40):
+            time.sleep(0.2)
+            with urllib.request.urlopen(f"{base}/api/3d/jobs/{jid_g}") as r:
+                j_gly = json.loads(r.read())
+            if j_gly["status"] in ("done", "error"):
+                break
+        assert j_gly and j_gly["status"] == "done" and j_gly["result"]["verdict"]["verdict_code"] == "anchor_blocked"
+
         print(f"[PASS] Live HTTP server + batch screening ({b['n_success']}/10 rows, tiers={b['tier_counts']})")
+        print(f"[PASS] 3D Physical Filter API (caps={c3['capabilities']['gpu_name']}, live γ-EVC Cβ={j_final['result']['stage_a']['ens_cb_cos']:.3f}, glyco=anchor_blocked)")
     finally:
         server.should_exit = True
         thread.join(timeout=5)

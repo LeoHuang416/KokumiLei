@@ -1,0 +1,522 @@
+{
+  "all28": {
+    "p1_vina_5k5s": {
+      "desc": "P1 Unconstrained Vina (5K5S)",
+      "auroc": 0.4256,
+      "mwu_p": 0.7552109952765333,
+      "act_med": -7.208,
+      "fp_med": -7.168
+    },
+    "p1_nt_rmsd_5k5s": {
+      "desc": "P1 Unconstrained top1 ntRMSD",
+      "auroc": 0.6821,
+      "mwu_p": 0.05344974620453035,
+      "act_med": 3.424,
+      "fp_med": 4.989
+    },
+    "anc_cb_cos": {
+      "desc": "StageA Anchored Cbeta cos",
+      "auroc": 0.7077,
+      "mwu_p": 0.032453341133791856,
+      "act_med": 0.994,
+      "fp_med": 0.962
+    },
+    "anc_strain_kcal": {
+      "desc": "StageA Anchored Strain (kcal)",
+      "auroc": 0.6821,
+      "mwu_p": 0.05344974620453035,
+      "act_med": 14.047,
+      "fp_med": 19.835
+    },
+    "anc_retained": {
+      "desc": "StageA Anchor Retention Frac",
+      "auroc": 0.5744,
+      "mwu_p": 0.2578446364611671,
+      "act_med": 0.25,
+      "fp_med": 0.167
+    },
+    "md_pocket_rmsd_A": {
+      "desc": "StageB MD Pocket Distortion (A)",
+      "auroc": 0.6821,
+      "mwu_p": 0.05344974620453035,
+      "act_med": 1.041,
+      "fp_med": 1.091
+    },
+    "md_nt_rmsd_final": {
+      "desc": "StageB MD Final N-term RMSD (A)",
+      "auroc": 0.6154,
+      "mwu_p": 0.1554256014792142,
+      "act_med": 0.696,
+      "fp_med": 0.76
+    },
+    "md_nt_rmsd_mean": {
+      "desc": "StageB MD Mean N-term RMSD (A)",
+      "auroc": 0.5179,
+      "mwu_p": 0.4450427455420536,
+      "act_med": 0.686,
+      "fp_med": 0.714
+    },
+    "md_hb_nh3_occ": {
+      "desc": "StageB MD NH3+ Anchor Occ",
+      "auroc": 0.5667,
+      "mwu_p": 0.09867225696260579,
+      "act_med": 1.0,
+      "fp_med": 1.0
+    },
+    "dG_GB_desolv_kcal": {
+      "desc": "StageB GB Polar Desolv (kcal)",
+      "auroc": 0.5692,
+      "mwu_p": 0.2746366343880404,
+      "act_med": -9.04,
+      "fp_med": 14.52
+    },
+    "dG_MMGBSA_kcal": {
+      "desc": "StageB Raw MM-GBSA (kcal)",
+      "auroc": 0.4308,
+      "mwu_p": 0.7405088049609239,
+      "act_med": -41.19,
+      "fp_med": -43.84
+    },
+    "dG_MMGBSA_le": {
+      "desc": "StageB MM-GBSA LE (/heavy)",
+      "auroc": 0.4821,
+      "mwu_p": 0.5730957936707195,
+      "act_med": -2.059,
+      "fp_med": -2.071
+    },
+    "dG_plus_strain": {
+      "desc": "StageB MM-GBSA + Strain (kcal)",
+      "auroc": 0.6051,
+      "mwu_p": 0.1784451152215477,
+      "act_med": -29.09,
+      "fp_med": -17.184
+    },
+    "comp3_cbeta_strain_pkt": {
+      "auroc": 0.7692,
+      "mwu_p": 0.008301168994603213,
+      "act_med": 1.203,
+      "fp_med": -0.253
+    },
+    "comp4_cbeta_strain_pkt_ntF": {
+      "auroc": 0.7538,
+      "mwu_p": 0.011997732298203433,
+      "act_med": 1.639,
+      "fp_med": -0.311
+    }
+  },
+  "gamma27": {
+    "p1_vina_5k5s": {
+      "desc": "P1 Unconstrained Vina (5K5S)",
+      "auroc": 0.4611,
+      "mwu_p": 0.6428034811828368,
+      "act_med": -7.213,
+      "fp_med": -7.168
+    },
+    "p1_nt_rmsd_5k5s": {
+      "desc": "P1 Unconstrained top1 ntRMSD",
+      "auroc": 0.7278,
+      "mwu_p": 0.024066198109790972,
+      "act_med": 2.281,
+      "fp_med": 4.989
+    },
+    "anc_cb_cos": {
+      "desc": "StageA Anchored Cbeta cos",
+      "auroc": 0.6944,
+      "mwu_p": 0.04582304922284319,
+      "act_med": 0.994,
+      "fp_med": 0.962
+    },
+    "anc_strain_kcal": {
+      "desc": "StageA Anchored Strain (kcal)",
+      "auroc": 0.7333,
+      "mwu_p": 0.02143405940857073,
+      "act_med": 10.64,
+      "fp_med": 19.835
+    },
+    "anc_retained": {
+      "desc": "StageA Anchor Retention Frac",
+      "auroc": 0.5861,
+      "mwu_p": 0.23066381355393378,
+      "act_med": 0.333,
+      "fp_med": 0.167
+    },
+    "md_pocket_rmsd_A": {
+      "desc": "StageB MD Pocket Distortion (A)",
+      "auroc": 0.7389,
+      "mwu_p": 0.019049518089930412,
+      "act_med": 1.03,
+      "fp_med": 1.091
+    },
+    "md_nt_rmsd_final": {
+      "desc": "StageB MD Final N-term RMSD (A)",
+      "auroc": 0.6611,
+      "mwu_p": 0.08216463976903321,
+      "act_med": 0.645,
+      "fp_med": 0.76
+    },
+    "md_nt_rmsd_mean": {
+      "desc": "StageB MD Mean N-term RMSD (A)",
+      "auroc": 0.5611,
+      "mwu_p": 0.30420390011649917,
+      "act_med": 0.673,
+      "fp_med": 0.714
+    },
+    "md_hb_nh3_occ": {
+      "desc": "StageB MD NH3+ Anchor Occ",
+      "auroc": 0.5667,
+      "mwu_p": 0.10835977956734177,
+      "act_med": 1.0,
+      "fp_med": 1.0
+    },
+    "dG_GB_desolv_kcal": {
+      "desc": "StageB GB Polar Desolv (kcal)",
+      "auroc": 0.5667,
+      "mwu_p": 0.2873501844448956,
+      "act_med": -16.71,
+      "fp_med": 14.52
+    },
+    "dG_MMGBSA_kcal": {
+      "desc": "StageB Raw MM-GBSA (kcal)",
+      "auroc": 0.4444,
+      "mwu_p": 0.6957960998835009,
+      "act_med": -41.485,
+      "fp_med": -43.84
+    },
+    "dG_MMGBSA_le": {
+      "desc": "StageB MM-GBSA LE (/heavy)",
+      "auroc": 0.4611,
+      "mwu_p": 0.6428034811828368,
+      "act_med": -2.058,
+      "fp_med": -2.071
+    },
+    "dG_plus_strain": {
+      "desc": "StageB MM-GBSA + Strain (kcal)",
+      "auroc": 0.6556,
+      "mwu_p": 0.08982027507553841,
+      "act_med": -30.645,
+      "fp_med": -17.184
+    },
+    "comp3_cbeta_strain_pkt": {
+      "auroc": 0.8444,
+      "mwu_p": 0.0013459469065696015,
+      "act_med": 1.209,
+      "fp_med": -0.485
+    },
+    "comp4_cbeta_strain_pkt_ntF": {
+      "auroc": 0.8167,
+      "mwu_p": 0.002917451718537614,
+      "act_med": 1.501,
+      "fp_med": -0.524
+    }
+  },
+  "matched_pair_wins": {
+    "cb": 11,
+    "strain": 14,
+    "pkt": 12,
+    "ntF": 9,
+    "any_flag": 15
+  },
+  "matched_pairs": [
+    {
+      "active": "g-EVG",
+      "inactive_fp": "g-EVW",
+      "mechanism": "P3 aromatic steric (G->W)",
+      "cb_act": 0.994,
+      "cb_fp": 0.867,
+      "strain_act": 6.546,
+      "strain_fp": 27.809,
+      "pkt_act": 1.068,
+      "pkt_fp": 1.426,
+      "ntF_act": 0.567,
+      "ntF_fp": 0.76,
+      "mmgbsa_act": -38.84,
+      "mmgbsa_fp": -67.13,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EVG",
+      "inactive_fp": "g-EVY",
+      "mechanism": "P3 aromatic steric (G->Y)",
+      "cb_act": 0.994,
+      "cb_fp": 0.878,
+      "strain_act": 6.546,
+      "strain_fp": 40.686,
+      "pkt_act": 1.068,
+      "pkt_fp": 1.292,
+      "ntF_act": 0.567,
+      "ntF_fp": 1.51,
+      "mmgbsa_act": -38.84,
+      "mmgbsa_fp": -57.87,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EVG",
+      "inactive_fp": "g-EVI",
+      "mechanism": "P3 branched steric (G->I)",
+      "cb_act": 0.994,
+      "cb_fp": 1.0,
+      "strain_act": 6.546,
+      "strain_fp": 19.835,
+      "pkt_act": 1.068,
+      "pkt_fp": 1.0,
+      "ntF_act": 0.567,
+      "ntF_fp": 0.429,
+      "mmgbsa_act": -38.84,
+      "mmgbsa_fp": -67.63,
+      "physical_flags": [
+        "Strain↑"
+      ]
+    },
+    {
+      "active": "g-EVG",
+      "inactive_fp": "LIT-γ-Glu-Val-β-Ala",
+      "mechanism": "P3 length cliff (G->βAla)",
+      "cb_act": 0.994,
+      "cb_fp": 0.984,
+      "strain_act": 6.546,
+      "strain_fp": 15.56,
+      "pkt_act": 1.068,
+      "pkt_fp": 1.145,
+      "ntF_act": 0.567,
+      "ntF_fp": 0.63,
+      "mmgbsa_act": -38.84,
+      "mmgbsa_fp": -42.0,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑"
+      ]
+    },
+    {
+      "active": "g-EVG",
+      "inactive_fp": "LIT-β-Asp-Val-Gly",
+      "mechanism": "P1 length cliff (γGlu->βAsp)",
+      "cb_act": 0.994,
+      "cb_fp": 0.924,
+      "strain_act": 6.546,
+      "strain_fp": 17.893,
+      "pkt_act": 1.068,
+      "pkt_fp": 1.144,
+      "ntF_act": 0.567,
+      "ntF_fp": 0.738,
+      "mmgbsa_act": -38.84,
+      "mmgbsa_fp": -40.53,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EVG",
+      "inactive_fp": "g-E-dV-G",
+      "mechanism": "P2 chirality (L-Val->D-Val)",
+      "cb_act": 0.994,
+      "cb_fp": 0.985,
+      "strain_act": 6.546,
+      "strain_fp": 39.224,
+      "pkt_act": 1.068,
+      "pkt_fp": 0.94,
+      "ntF_act": 0.567,
+      "ntF_fp": 0.695,
+      "mmgbsa_act": -38.84,
+      "mmgbsa_fp": -50.26,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑"
+      ]
+    },
+    {
+      "active": "g-EVG",
+      "inactive_fp": "a-E-dV-G",
+      "mechanism": "P1+P2 cliff (γL->αD)",
+      "cb_act": 0.994,
+      "cb_fp": 0.871,
+      "strain_act": 6.546,
+      "strain_fp": 30.929,
+      "pkt_act": 1.068,
+      "pkt_fp": 1.323,
+      "ntF_act": 0.567,
+      "ntF_fp": 2.452,
+      "mmgbsa_act": -38.84,
+      "mmgbsa_fp": -32.39,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EV",
+      "inactive_fp": "a-EV",
+      "mechanism": "P1 linkage (γ-EV->α-EV)",
+      "cb_act": 0.987,
+      "cb_fp": 0.798,
+      "strain_act": 2.174,
+      "strain_fp": 17.062,
+      "pkt_act": 0.921,
+      "pkt_fp": 1.091,
+      "ntF_act": 0.595,
+      "ntF_fp": 1.911,
+      "mmgbsa_act": -41.78,
+      "mmgbsa_fp": -33.95,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EV",
+      "inactive_fp": "g-E-dV",
+      "mechanism": "P2 chirality (L-Val->D-Val)",
+      "cb_act": 0.987,
+      "cb_fp": 0.984,
+      "strain_act": 2.174,
+      "strain_fp": 4.071,
+      "pkt_act": 0.921,
+      "pkt_fp": 1.258,
+      "ntF_act": 0.595,
+      "ntF_fp": 0.885,
+      "mmgbsa_act": -41.78,
+      "mmgbsa_fp": -44.61,
+      "physical_flags": [
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EV",
+      "inactive_fp": "g-dE-V",
+      "mechanism": "P1 chirality (L-Glu->D-Glu)",
+      "cb_act": 0.987,
+      "cb_fp": 0.911,
+      "strain_act": 2.174,
+      "strain_fp": 6.936,
+      "pkt_act": 0.921,
+      "pkt_fp": 1.087,
+      "ntF_act": 0.595,
+      "ntF_fp": 1.251,
+      "mmgbsa_act": -41.78,
+      "mmgbsa_fp": -36.5,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EV",
+      "inactive_fp": "KO235",
+      "mechanism": "P2 anionic (Val->Asp)",
+      "cb_act": 0.987,
+      "cb_fp": 0.963,
+      "strain_act": 2.174,
+      "strain_fp": 17.177,
+      "pkt_act": 0.921,
+      "pkt_fp": 1.192,
+      "ntF_act": 0.595,
+      "ntF_fp": 2.024,
+      "mmgbsa_act": -41.78,
+      "mmgbsa_fp": -30.08,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EV",
+      "inactive_fp": "g-EK",
+      "mechanism": "P2 cationic (Val->Lys)",
+      "cb_act": 0.987,
+      "cb_fp": 0.959,
+      "strain_act": 2.174,
+      "strain_fp": 44.392,
+      "pkt_act": 0.921,
+      "pkt_fp": 1.008,
+      "ntF_act": 0.595,
+      "ntF_fp": 0.934,
+      "mmgbsa_act": -41.78,
+      "mmgbsa_fp": -51.14,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑",
+        "AnchorDrift↑"
+      ]
+    },
+    {
+      "active": "g-EV",
+      "inactive_fp": "g-EQ",
+      "mechanism": "P2 polar (Val->Gln)",
+      "cb_act": 0.987,
+      "cb_fp": 0.976,
+      "strain_act": 2.174,
+      "strain_fp": 30.465,
+      "pkt_act": 0.921,
+      "pkt_fp": 1.047,
+      "ntF_act": 0.595,
+      "ntF_fp": 0.744,
+      "mmgbsa_act": -41.78,
+      "mmgbsa_fp": -42.56,
+      "physical_flags": [
+        "Cβ↓",
+        "Strain↑",
+        "PktDist↑"
+      ]
+    },
+    {
+      "active": "g-E[Orn]",
+      "inactive_fp": "LIT-γ-Glu-Orn-Gly",
+      "mechanism": "P3 ext cliff (E[Orn]->+G)",
+      "cb_act": 0.958,
+      "cb_fp": 0.962,
+      "strain_act": 47.302,
+      "strain_fp": 53.37,
+      "pkt_act": 0.844,
+      "pkt_fp": 0.969,
+      "ntF_act": 0.696,
+      "ntF_fp": 0.67,
+      "mmgbsa_act": -45.65,
+      "mmgbsa_fp": -43.84,
+      "physical_flags": [
+        "Strain↑",
+        "PktDist↑"
+      ]
+    },
+    {
+      "active": "g-EM",
+      "inactive_fp": "g-EMG",
+      "mechanism": "P3 ext cliff (EM->EMG)",
+      "cb_act": 0.837,
+      "cb_fp": 1.0,
+      "strain_act": 2.227,
+      "strain_fp": 7.601,
+      "pkt_act": 1.105,
+      "pkt_fp": 0.989,
+      "ntF_act": 0.872,
+      "ntF_fp": 0.456,
+      "mmgbsa_act": -31.1,
+      "mmgbsa_fp": -45.56,
+      "physical_flags": [
+        "Strain↑"
+      ]
+    }
+  ]
+}

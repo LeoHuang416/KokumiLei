@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from core.predictor import get_predictor
-from routers import conjugate, dual_track
+from routers import conjugate, dual_track, structure3d
 
 ROOT = Path(__file__).resolve().parent
 WEB_DIR = ROOT / "web"
@@ -49,6 +49,7 @@ app.add_middleware(
 )
 
 app.include_router(dual_track.router)
+app.include_router(structure3d.router)
 app.include_router(conjugate.router)
 app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
