@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
+import sys
 import threading
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,7 +39,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="KokumiLei",
     description="Dual-Track Kokumi Peptide Prediction Server (Track A hCaSR + Track B Human Sensory PU)",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -47,6 +49,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _no_cache_frontend_assets(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
 
 app.include_router(dual_track.router)
 app.include_router(structure3d.router)
@@ -59,12 +72,27 @@ def serve_index():
     return FileResponse(WEB_DIR / "index.html")
 
 
+def _is_port_in_use(host: str, port: int) -> bool:
+    check_host = "127.0.0.1" if host in ("0.0.0.0", "", "localhost") else host
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.4)
+        return s.connect_ex((check_host, port)) == 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Launch KokumiLei Dual-Track Web Server.")
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open the web browser.")
     args = parser.parse_args()
+
+    if _is_port_in_use(args.host, args.port):
+        print(
+            f"[ERROR] Port {args.port} on {args.host} is already in use by another process!\n"
+            f"        请先关闭占用 {args.port} 端口的旧 app.py 进程，或改用 --port {args.port + 1} 启动，避免浏览器打开旧版缓存服务。",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     url = f"http://127.0.0.1:{args.port}"
     if not args.no_browser and args.host in ("127.0.0.1", "localhost"):

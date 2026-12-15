@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KokumiLei — Dual-Track Kokumi Peptide Prediction Server</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='7' fill='%2316324F'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='monospace' font-weight='700' font-size='15'%3EKL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261215b" />
 </head>
 <body>
   <!-- Top Academic Server Header -->
@@ -546,23 +546,107 @@
             </div>
           </div>
 
-          <!-- Interactive 3Dmol.js Complex Viewer Card -->
-          <div id="s3dViewerCard" class="card viewer-card hidden">
-            <div class="card-head">
-              <h3 class="card-title" data-i18n="s3dViewerTitle">hCaSR 5K5S VFT 正构口袋 3D 交互复合物视图</h3>
-              <div class="viewer-toolbar">
-                <button id="btn3dResetView" class="mini-btn" type="button" data-i18n="s3dBtnReset">重置视角</button>
-                <button id="btn3dToggleSurf" class="mini-btn" type="button" data-i18n="s3dBtnSurface">切换口袋表面</button>
-                <button id="btn3dToggleTrp" class="mini-btn" type="button" data-i18n="s3dBtnTrp">L-Trp 锚点参考</button>
-                <button id="btn3dToggleLabels" class="mini-btn" type="button" data-i18n="s3dBtnLabels">锚定残基标签</button>
-                <button id="btn3dDlPdb" class="mini-btn" type="button" data-i18n="s3dBtnDlPdb">下载复合物 PDB</button>
-                <button id="btn3dDlSdf" class="mini-btn" type="button" data-i18n="s3dBtnDlSdf">下载配体 SDF</button>
+          <!-- SPLIT WORKSPACE: CENTER 3D VIEWER + RIGHT PUBLICATION-GRADE MD EVOLUTION RAIL -->
+          <div id="s3dWorkspaceSplit" class="s3d-workspace-split">
+            <!-- CENTER: Interactive 3Dmol.js Complex Viewer Card -->
+            <div id="s3dViewerCard" class="card viewer-card hidden">
+              <div class="card-head viewer-card-head">
+                <div class="viewer-title-wrap">
+                  <h3 class="card-title" data-i18n="s3dViewerTitle">hCaSR 5K5S VFT 正构口袋 3D 交互复合物视图</h3>
+                  <span id="s3dWaterMetaPill" class="meta-pill water-meta-pill mono hidden"></span>
+                </div>
+                <div class="viewer-toolbar">
+                  <div id="s3dWaterModeGroup" class="water-seg-group hidden" role="group" aria-label="Explicit water mode">
+                    <button id="btn3dWaterShell" class="seg-btn active" data-wmode="shell" type="button" data-i18n="s3dWaterShell">💧 口袋水壳</button>
+                    <button id="btn3dWaterBox" class="seg-btn" data-wmode="box" type="button" data-i18n="s3dWaterBox">🧊 完整水盒+离子</button>
+                    <button id="btn3dWaterOff" class="seg-btn" data-wmode="off" type="button" data-i18n="s3dWaterOff">隐藏水</button>
+                  </div>
+                  <button id="btn3dToggleHbonds" class="mini-btn is-active hidden" type="button" data-i18n="s3dBtnHbonds">氢键/水桥</button>
+                  <button id="btn3dResetView" class="mini-btn" type="button" data-i18n="s3dBtnReset">重置视角</button>
+                  <button id="btn3dToggleSurf" class="mini-btn" type="button" data-i18n="s3dBtnSurface">切换口袋表面</button>
+                  <button id="btn3dToggleTrp" class="mini-btn is-active" type="button" data-i18n="s3dBtnTrp">L-Trp 锚点参考</button>
+                  <button id="btn3dToggleLabels" class="mini-btn is-active" type="button" data-i18n="s3dBtnLabels">锚定残基标签</button>
+                  <button id="btn3dDlPdb" class="mini-btn" type="button" data-i18n="s3dBtnDlPdb">下载复合物 PDB</button>
+                  <button id="btn3dDlSdf" class="mini-btn" type="button" data-i18n="s3dBtnDlSdf">下载配体 SDF</button>
+                </div>
+              </div>
+
+              <div class="viewer-stage-wrap">
+                <div id="mol3dCanvas" class="viewer-canvas"></div>
+                <div id="s3dBoxHud" class="viewer-box-hud hidden"></div>
+              </div>
+
+              <!-- MD Trajectory Playback & Frame Telemetry Bar -->
+              <div id="s3dTrajBar" class="traj-bar hidden">
+                <div class="traj-top-row">
+                  <div class="traj-controls">
+                    <button id="btn3dPlay" class="traj-play-btn" type="button">▶ 播放</button>
+                    <button id="btn3dPrevFrame" class="traj-step-btn" type="button" title="Previous frame">◀</button>
+                    <button id="btn3dNextFrame" class="traj-step-btn" type="button" title="Next frame">▶</button>
+                    <button id="btn3dSpeed" class="traj-step-btn mono" type="button" title="Playback speed">1×</button>
+                  </div>
+                  <div class="traj-slider-wrap">
+                    <input id="s3dFrameSlider" class="traj-slider" type="range" min="0" max="12" step="1" value="12" />
+                    <span id="s3dFrameTimeLbl" class="traj-time-lbl mono">24.0 ps (13/13)</span>
+                  </div>
+                </div>
+                <div id="s3dFrameStats" class="traj-frame-stats"></div>
+              </div>
+
+              <!-- Stage A / Uncached Prompt to Run Stage B Explicit-Water MD -->
+              <div id="s3dNoWaterBanner" class="no-water-banner hidden">
+                <span id="s3dNoWaterText" class="no-water-text"></span>
+                <button id="btn3dUpgradeMd" class="mini-btn upgrade-md-btn hidden" type="button" data-i18n="s3dUpgradeMdBtn">💧 运行 Stage B 显式水 MD</button>
+              </div>
+
+              <div id="s3dViewerLegend" class="viewer-legend" data-i18n="s3dLegendText">
+                青色棍状：5K5S 关键锚定残基 (Thr145/Ser147/Ala168/Ser170/Tyr218/Glu297) · 灰细线：共晶 L-Trp 参考 · 彩色球棍：当前配体
               </div>
             </div>
-            <div id="mol3dCanvas" class="viewer-canvas"></div>
-            <div class="viewer-legend" data-i18n="s3dLegendText">
-              青色棍状：5K5S 关键锚定残基 (Thr145/Ser147/Ala168/Ser170/Tyr218/Glu297) · 灰细线：共晶 L-Trp 参考 · 彩色球棍：当前配体
-            </div>
+
+            <!-- RIGHT: Publication-Grade MD Evolution Charts + Live Water-Bridge / H-Bond Panel -->
+            <aside id="s3dAnalyticsCard" class="card analytics-card hidden">
+              <div class="card-head analytics-card-head">
+                <h3 class="card-title" data-i18n="s3dAnalyticsTitle">MD 演化曲线与水桥明细</h3>
+                <div class="tab-strip analytics-tabs">
+                  <button id="tabChartWater" class="tab-btn active" type="button" data-i18n="s3dChartTabWater">显式水 / 稳定性</button>
+                  <button id="tabChartEnergy" class="tab-btn" type="button" data-i18n="s3dChartTabEnergy">MM-GBSA / 张开度</button>
+                </div>
+              </div>
+
+              <div id="s3dChartPanel" class="md-chart-stack">
+                <div class="pub-chart-card">
+                  <div class="pub-chart-head">
+                    <div class="pub-chart-title-block">
+                      <span id="s3dChartTopTitle" class="pub-chart-title">口袋显式水与水桥动态演化</span>
+                      <span id="s3dChartTopStat" class="pub-chart-stat mono"></span>
+                    </div>
+                    <div class="pub-chart-actions">
+                      <button id="btnExportTopSvg" class="chart-exp-btn mono" type="button" title="Export Vector SVG">SVG</button>
+                      <button id="btnExportTopPng" class="chart-exp-btn mono" type="button" title="Export 3x High-DPI PNG">PNG</button>
+                    </div>
+                  </div>
+                  <div id="s3dWaterChartBox" class="pub-chart-svg-wrap"></div>
+                </div>
+
+                <div class="pub-chart-card">
+                  <div class="pub-chart-head">
+                    <div class="pub-chart-title-block">
+                      <span id="s3dChartBotTitle" class="pub-chart-title">VFT 口袋畸变与 N-端锚定漂移</span>
+                      <span id="s3dChartBotStat" class="pub-chart-stat mono"></span>
+                    </div>
+                    <div class="pub-chart-actions">
+                      <button id="btnExportBotSvg" class="chart-exp-btn mono" type="button" title="Export Vector SVG">SVG</button>
+                      <button id="btnExportBotPng" class="chart-exp-btn mono" type="button" title="Export 3x High-DPI PNG">PNG</button>
+                    </div>
+                  </div>
+                  <div id="s3dRmsdChartBox" class="pub-chart-svg-wrap"></div>
+                </div>
+              </div>
+
+              <!-- Current-Frame Water Bridges & Direct H-Bond Details -->
+              <div id="s3dBridgeSummary" class="bridge-summary-panel hidden"></div>
+            </aside>
           </div>
         </section>
       </div>
@@ -694,8 +778,8 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="https://3dmol.org/build/3Dmol-min.js"></script>
-  <script src="/static/i18n.js"></script>
-  <script src="/static/structure3d.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/i18n.js?v=20261215b"></script>
+  <script src="/static/structure3d.js?v=20261215b"></script>
+  <script src="/static/app.js?v=20261215b"></script>
 </body>
 </html>

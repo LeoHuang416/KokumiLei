@@ -26,9 +26,9 @@ app_port: 7860
 ### Key Features
 
 - **Interactive Peptide Sequence Builder**: Supports 1-letter, 3-letter IUPAC, shorthand (`γ-EVG`, `g-EEEY`, `GSH`, `g-dE-V-G`), and curated nonstandard residues (`[Nva]`, `[Abu]`, `[Orn]`, `[β-Ala]`, `[Cys(SMe)]`, `[Val-NH2]`), with per-residue click toggles for **α/γ-Glu linkages** and **L/D stereoisomers**, plus direct **SMILES mode** for glycosylated or chemically modified peptides.
-- **P1 / P1.5 3D Docking & Physical Filter Workbench (`02 · 3D Physical Filter`)**:
-  - **Works everywhere (Local & Cloud/Docker)**: Built-in **114-peptide P1 rigid docking library** (`5K5S_VFT` / `7M3G_VFT` / `7M3G_7TM`) + **28-peptide P1.5 cliff MD/MM-GBSA library**, live **Stage A Fast Physical Filter** (pH 7.4 zwitterion ETKDGv3 + MMFF94s + dual-receptor Kabsch N-terminal anchoring → `anc_cb_cos` & `anc_strain_kcal`), interactive **3Dmol.js** complex viewer highlighting `Thr145/Ser147/Ala168/Ser170/Tyr218/Glu297` & crystal L-Trp, and one-click `.PDB`/`.SDF` download.
-  - **Auto-unlocks on local GPU/Vina**: Automatically detects local `AutoDock Vina + Meeko` (anchored scoring) and local `OpenMM + OpenFF Sage 2.2.1 + NAGL + PDBFixer` GPU (`CUDA`/`OpenCL`) to run asynchronous **Stage B Explicit-Water TIP3P MD + 4-Component OBC2 MM-GBSA** (`md_pocket_rmsd_A`, `md_nt_rmsd_final`, 4-light cliff verdict), while gracefully degrading on CPU-only Docker / Hugging Face Spaces without bloating container images.
+- **P1 / P1.5 3D Docking & Explicit-Water Physical Filter Workbench (`02 · 3D Physical Filter`)**:
+  - **Works everywhere (Local & Cloud/Docker)**: Built-in **114-peptide P1 rigid docking library** (`5K5S_VFT` / `7M3G_VFT` / `7M3G_7TM`) + **28-peptide P1.5 cliff MD/MM-GBSA library** with **full gzip-compressed explicit TIP3P water trajectories (0–24 ps, 13 frames) & dodecahedron solvent boxes** (`data/structure_3d/md_water_cache/`), live **Stage A Fast Physical Filter** (pH 7.4 zwitterion ETKDGv3 + MMFF94s + dual-receptor Kabsch N-terminal anchoring → `anc_cb_cos` & `anc_strain_kcal`), three-column workspace featuring an interactive **3Dmol.js** complex viewer (toggleable **8 Å pocket water shell**, **full rhombic dodecahedron water box + 0.15 M Na⁺/Cl⁻ ions**, **3D dashed H-bonds & water bridges**, and `0–24 ps` trajectory playback), publication-grade interactive SVG evolution charts (explicit water/bridges, pocket/anchor RMSD, single-frame MM-GBSA ΔG, VFT lobe opening ΔLobe) with hover tooltips and **SVG / 3× PNG export**, and one-click `.PDB`/`.SDF` download.
+  - **Auto-unlocks on local GPU/Vina**: Automatically detects local `AutoDock Vina + Meeko` (anchored scoring) and local `OpenMM + OpenFF Sage 2.2.1 + NAGL + PDBFixer` GPU (`CUDA`/`OpenCL`) to run asynchronous **Stage B Explicit-Water TIP3P MD + 4-Component OBC2 MM-GBSA** (`md_pocket_rmsd_A`, `md_nt_rmsd_final`, live explicit-water trajectory & solvent box export, 4-light cliff verdict), while gracefully degrading on CPU-only Docker / Hugging Face Spaces without bloating container images.
 - **Publication-Grade 2D Structure SVG**: Real-time RDKit 2D molecular rendering with stereo wedges and highlighted γ-glutamyl motifs, downloadable as SVG.
 - **Collapsible Batch Screening**: Upload `.csv`, `.xlsx`, `.txt`, or `.fasta` (up to 500 peptides per batch), filter by Dual-Track Priority Tier, click any row to inspect its 2D structure and scorecard, and export color-coded Excel (`.xlsx`) or CSV.
 - **Multi-Page Modular Architecture**: Includes browser-persisted prediction history, a Methods & Validation page, and a reserved `v0.2` modular slot (`routers/conjugate.py`) for upcoming glycosylated / group-conjugated peptide prediction (`ΔKokumi`, `ΔCaSR`, and multi-bioactivity).
@@ -80,7 +80,8 @@ python predict_cli.py --input data/sample_batch.csv --output predictions.xlsx
 | `POST` | `/api/export` | Export prediction payload to styled `.xlsx` or `.csv` |
 | `GET` | `/api/methods` | Verified nested CV / LOSO metrics and AD thresholds |
 | `GET` | `/api/3d/capabilities` | Detect Stage A RDKit, local AutoDock Vina, and local GPU OpenMM MD readiness |
-| `GET` | `/api/3d/library` | Retrieve precomputed P1 (114-peptide) and P1.5 (28-cliff MD/MM-GBSA) benchmarks |
+| `GET` | `/api/3d/library` | Retrieve precomputed P1 (114-peptide) and P1.5 (28-cliff MD/MM-GBSA + explicit-water cache flags) benchmarks |
+| `GET` | `/api/3d/assets/vft-receptor` | Serve full `5K5S` Chain A VFT domain PDB (residues 20–530) for full dodecahedron solvent-box view |
 | `POST` | `/api/3d/jobs` | Launch asynchronous Stage A fast filter or Stage A+B GPU explicit-water MD job |
 | `GET` | `/api/3d/jobs/{job_id}` | Poll live job progress (`0–100%`), 4-light verdict, and 3D complex payload |
 | `GET` | `/api/3d/jobs/{job_id}/download` | Download `.pdb` (5K5S pocket + ligand complex) or `.sdf` ligand pose |
@@ -123,8 +124,10 @@ KokumiLei/
 │   ├── casr_pec50_model.joblib
 │   ├── sensory_pu_model.joblib
 │   └── refit_models.py     # Deterministic cross-version model refit script
-├── data/                   # Audited open datasets, evaluation JSONs & batch template
-└── web/                    # Zero-build bilingual academic multi-column frontend
+├── scripts/
+│   └── precompute_water_cache.py  # Batch GPU generator for compressed explicit-water MD caches
+├── data/                   # Audited open datasets, P1/P1.5 3D assets & 28 gzip explicit-water MD caches
+└── web/                    # Zero-build bilingual academic multi-column frontend (RDKit 2D + 3Dmol.js)
 ```
 
 ---
@@ -139,6 +142,7 @@ KokumiLei/
   - 精细肽序列位点辅助器：支持点击残基一键切换 **α / γ-谷氨酰键** 与 **L / D 立体构型**，支持常用非标准残基及 SMILES 直接输入；
   - 双轨评分卡内嵌 **RDKit 2D 矢量分子结构图（SVG）**、三色 Tanimoto 适用域警示灯与文献证据库自动比对；
   - 折叠式批量文件上传（`.csv`/`.xlsx`/`.txt`/`.fasta`）+ 分级导出 Excel/CSV + 浏览器本地历史记录；
+  - **3D 物理滤网与显式水轨迹工作台（`02 · 3D 物理滤网`）**：采用三栏科研布局，支持 `5K5S` VFT 正构口袋 3D 交互浏览、`💧 口袋水壳 / 🧊 完整十二面体水盒+Na⁺/Cl⁻ 离子` 一键切换、3D 氢键与水桥虚线、0–24 ps MD 轨迹播放与出版级矢量演化曲线（含悬停 Tooltip 与 SVG / 3× PNG 导出）；全部 28 条 P1.5 悬崖基准肽均已预置 gzip 压缩显式水轨迹缓存（云端无 GPU 亦可秒开），本地 GPU 环境自动解锁任意新肽实时 Stage B 显式水 MD；
   - 多页面导航预留 `v0.2` 糖基化/其他基团偶联预测模块接口；支持一键中/英文切换。
 
 ## Scope & License

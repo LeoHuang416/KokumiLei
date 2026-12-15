@@ -102,8 +102,20 @@ def get_capabilities():
         "library_counts": {
             "p1_docking_n": len(lib.p1_rows),
             "p15_cliff_n": len(lib.p15_rows),
+            "p15_water_cache_n": len(lib.available_water_tags()),
         },
     }
+
+
+@router.get("/assets/vft-receptor")
+def get_full_vft_receptor():
+    """Serve full 5K5S Chain A VFT receptor PDB (residues 20-530) for full-dodecahedron solvent box view."""
+    lib = get_3d_library()
+    return Response(
+        content=lib.full_vft_pdb_5k5s.encode("utf-8"),
+        media_type="chemical/x-pdb; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @router.get("/library")

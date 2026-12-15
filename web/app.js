@@ -81,6 +81,7 @@ function switchPage(pageName) {
     sec.classList.toggle("active", sec.id === `page-${pageName}`);
   });
   if (pageName === "structure3d" && window.Structure3DUI) window.Structure3DUI.onEnterPage();
+  if (pageName !== "structure3d" && window.Structure3DUI && window.Structure3DUI.onLeavePage) window.Structure3DUI.onLeavePage();
   if (pageName === "conjugate" && !state.roadmapData) loadRoadmap();
   if (pageName === "methods" && !state.methodsData) loadMethods();
 }

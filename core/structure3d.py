@@ -16,6 +16,7 @@ Designed for dual-mode deployment:
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import json
 import math
@@ -37,6 +38,13 @@ from rdkit.Chem import AllChem, rdMolAlign
 ROOT = Path(__file__).resolve().parent.parent
 DATA_3D_DIR = ROOT / "data" / "structure_3d"
 CLIFF_POSES_DIR = DATA_3D_DIR / "cliff_poses"
+MD_WATER_CACHE_DIR = DATA_3D_DIR / "md_water_cache"
+CURATED_WATER_CLIFFS = ("cliff_18", "cliff_01", "cliff_02", "cliff_07", "cliff_05", "cliff_10")
+VFT_ANCHOR_RIDS = {145, 147, 168, 170, 218, 297}
+WATER_SHELL_CUTOFF_A = 8.0
+WATER_FIRST_SHELL_A = 3.5
+HBOND_CUTOFF_A = 3.5
+MAX_BULK_WATERS_VIS = 2600
 
 # Verified canonical VFT orthosteric anchor atoms in 5K5S (Geng et al., Nature 2016)
 VFT_COOH_ANCHOR = {(145, "OG1"), (147, "N"), (147, "OG"), (168, "N"), (170, "OG"), (170, "N")}
@@ -491,6 +499,7 @@ def run_stage_a_filter(
             "receptor_pocket_pdb": pocket_pdb_5k5s,
             "native_trp_pdb": trp_5k5s_pdb,
             "complex_pdb": None,
+            "explicit_water": None,
             "elapsed_s": round(time.perf_counter() - t0, 2),
         }
 
@@ -645,6 +654,7 @@ def run_stage_a_filter(
         "receptor_pocket_pdb": pocket_pdb_5k5s,
         "native_trp_pdb": trp_5k5s_pdb,
         "complex_pdb": complex_pdb,
+        "explicit_water": None,
         "elapsed_s": round(time.perf_counter() - t0, 2),
     }
 
@@ -812,9 +822,376 @@ def _build_4comp_gbsa_contexts(ff_vac, top, plat, props):
     )
 
 
+# ==================== EXPLICIT-WATER GEOMETRY, BRIDGES & GZIP CACHE ====================
+
+_WS_SHIFTS_27 = np.array(
+    [[i, j, k] for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)],
+    dtype=float,
+)
+
+
+def _wrap_wigner_seitz(pts_A: np.ndarray, center_A: np.ndarray, box_A: np.ndarray) -> np.ndarray:
+    """Exact minimum-image wrapping into the Wigner-Seitz Voronoi cell (rhombic dodecahedron or triclinic)."""
+    if len(pts_A) == 0:
+        return pts_A.copy()
+    box_inv = np.linalg.inv(box_A)
+    frac = (pts_A - center_A) @ box_inv
+    frac -= np.round(frac)
+    base = frac @ box_A
+    shift_vecs = _WS_SHIFTS_27 @ box_A  # (27, 3)
+
+    out = np.empty_like(base)
+    chunk = 4096
+    for start in range(0, len(base), chunk):
+        sub = base[start : start + chunk]
+        cand = sub[:, None, :] + shift_vecs[None, :, :]
+        d2 = np.sum(cand * cand, axis=2)
+        best = np.argmin(d2, axis=1)
+        out[start : start + chunk] = cand[np.arange(len(sub)), best]
+    return out + center_A
+
+
+def _voronoi_box_edges(box_A: np.ndarray, center_A: np.ndarray) -> list[list[list[float]]]:
+    """Compute exact Wigner-Seitz polyhedron wireframe edges (24 edges for rhombic dodecahedron) in Angstroms."""
+    try:
+        from scipy.spatial import Voronoi
+
+        pts = _WS_SHIFTS_27 @ box_A
+        vor = Voronoi(pts)
+        origin_idx = 13  # (0, 0, 0) in _WS_SHIFTS_27
+        edge_pairs: set[tuple[int, int]] = set()
+        for (p1, p2), rv in zip(vor.ridge_points, vor.ridge_vertices):
+            if origin_idx in (p1, p2) and -1 not in rv:
+                for a, b in zip(rv, rv[1:] + rv[:1]):
+                    edge_pairs.add((min(a, b), max(a, b)))
+        edges = []
+        for a, b in sorted(edge_pairs):
+            va = vor.vertices[a] + center_A
+            vb = vor.vertices[b] + center_A
+            edges.append([[round(float(va[0]), 2), round(float(va[1]), 2), round(float(va[2]), 2)],
+                          [round(float(vb[0]), 2), round(float(vb[1]), 2), round(float(vb[2]), 2)]])
+        if edges:
+            return edges
+    except Exception:
+        pass
+
+    # Fallback: 12 edges of the parallelepiped centered at center_A
+    a, b, c = box_A[0], box_A[1], box_A[2]
+    o = center_A - 0.5 * (a + b + c)
+    corners = [
+        o, o + a, o + b, o + a + b,
+        o + c, o + a + c, o + b + c, o + a + b + c,
+    ]
+    idx_pairs = [
+        (0, 1), (0, 2), (1, 3), (2, 3),
+        (4, 5), (4, 6), (5, 7), (6, 7),
+        (0, 4), (1, 5), (2, 6), (3, 7),
+    ]
+    return [
+        [[round(float(corners[i][0]), 2), round(float(corners[i][1]), 2), round(float(corners[i][2]), 2)],
+         [round(float(corners[j][0]), 2), round(float(corners[j][1]), 2), round(float(corners[j][2]), 2)]]
+        for i, j in idx_pairs
+    ]
+
+
+def _flatten_xyz_round(arr: np.ndarray, decimals: int = 2) -> list[float]:
+    return [round(float(v), decimals) for v in arr.reshape(-1)]
+
+
+def _build_pocket_template_and_indices(
+    rec_top,
+    rec_pos_A: np.ndarray,
+    pocket_vis_rids: set[int],
+) -> tuple[str, np.ndarray, list[dict[str, Any]]]:
+    """Build 15 A pocket heavy-atom PDB template and exact matching receptor atom indices + polar metadata."""
+    import openmm as mm
+    from openmm import app, unit
+
+    rec_atoms = list(rec_top.atoms())
+    buf = io.StringIO()
+    pos_nm = [mm.Vec3(p[0] / 10.0, p[1] / 10.0, p[2] / 10.0) for p in rec_pos_A] * unit.nanometer
+    app.PDBFile.writeFile(rec_top, pos_nm, buf, keepIds=True)
+
+    template_lines: list[str] = []
+    vis_indices: list[int] = []
+    polar_meta: list[dict[str, Any]] = []
+    cursor = 0
+
+    for ln in buf.getvalue().splitlines():
+        if ln.startswith(("ATOM  ", "HETATM")):
+            atom = rec_atoms[cursor]
+            cursor += 1
+            elem = (ln[76:78].strip() or ln[12:16].strip()[0]).upper()
+            rid = int(atom.residue.id)
+            if elem != "H" and rid in pocket_vis_rids:
+                template_lines.append(ln)
+                vis_indices.append(atom.index)
+                if elem in ("N", "O"):
+                    res_lbl = f"{atom.residue.name.strip().capitalize()}{rid}"
+                    polar_meta.append({
+                        "atom_idx": atom.index,
+                        "res_label": res_lbl,
+                        "atom_name": atom.name.strip(),
+                        "is_anchor": rid in VFT_ANCHOR_RIDS,
+                    })
+
+    template_pdb = "\n".join(template_lines) + "\nTER\nEND\n"
+    return template_pdb, np.asarray(vis_indices, dtype=int), polar_meta
+
+
+def _extract_explicit_water_frame(
+    frame_idx: int,
+    time_ps: float,
+    pos_A: np.ndarray,
+    box_A: np.ndarray,
+    n_rec: int,
+    n_lig: int,
+    pocket_vis_idx: np.ndarray,
+    pocket_polar_meta: list[dict[str, Any]],
+    lig_heavy_local: list[int],
+    lig_polar_meta: list[dict[str, Any]],
+    water_triples: np.ndarray,
+    water_resids: np.ndarray,
+    trp_anchor_ctr: np.ndarray,
+    metrics: dict[str, Any],
+) -> dict[str, Any]:
+    """Extract compact single MD frame: pocket xyz, ligand xyz, 8 A explicit TIP3P shell, H-bonds & water bridges."""
+    lig_xyz = pos_A[n_rec : n_rec + n_lig]
+    lig_heavy_xyz = pos_A[[n_rec + i for i in lig_heavy_local]]
+    lig_ctr = lig_heavy_xyz.mean(axis=0)
+
+    # Wrap all TIP3P water oxygens via exact Wigner-Seitz MIC around ligand center; translate H1/H2 rigidly!
+    w_o_raw = pos_A[water_triples[:, 0]]
+    w_h1_raw = pos_A[water_triples[:, 1]]
+    w_h2_raw = pos_A[water_triples[:, 2]]
+    w_o_ws = _wrap_wigner_seitz(w_o_raw, lig_ctr, box_A)
+    w_shift = w_o_ws - w_o_raw
+    w_h1_ws = w_h1_raw + w_shift
+    w_h2_ws = w_h2_raw + w_shift
+
+    # Pre-filter candidate waters around ligand or canonical VFT anchor cleft
+    d_ctr = np.linalg.norm(w_o_ws - lig_ctr, axis=1)
+    d_anc = np.linalg.norm(w_o_ws - trp_anchor_ctr, axis=1)
+    cand_mask = (d_ctr <= 14.5) | (d_anc <= 7.0)
+    cand_idx = np.nonzero(cand_mask)[0]
+
+    rec_polar_idx = np.asarray([m["atom_idx"] for m in pocket_polar_meta], dtype=int)
+    rec_polar_xyz = pos_A[rec_polar_idx] if len(rec_polar_idx) else np.zeros((0, 3), dtype=float)
+    lig_polar_xyz = np.asarray([pos_A[n_rec + m["local_idx"]] for m in lig_polar_meta], dtype=float) if lig_polar_meta else np.zeros((0, 3), dtype=float)
+
+    # 1. Direct Ligand <-> Receptor H-bonds / salt bridges (<= 3.5 A)
+    direct_hbonds: list[dict[str, Any]] = []
+    if len(lig_polar_xyz) and len(rec_polar_xyz):
+        d_lr = np.linalg.norm(lig_polar_xyz[:, None, :] - rec_polar_xyz[None, :, :], axis=2)
+        li_arr, rj_arr = np.nonzero(d_lr <= HBOND_CUTOFF_A)
+        raw_hb = []
+        for li, rj in zip(li_arr, rj_arr):
+            dist = float(d_lr[li, rj])
+            p1 = lig_polar_xyz[li]
+            p2 = rec_polar_xyz[rj]
+            rm = pocket_polar_meta[int(rj)]
+            lm = lig_polar_meta[int(li)]
+            raw_hb.append({
+                "p1": [round(float(p1[0]), 2), round(float(p1[1]), 2), round(float(p1[2]), 2)],
+                "p2": [round(float(p2[0]), 2), round(float(p2[1]), 2), round(float(p2[2]), 2)],
+                "dist": round(dist, 2),
+                "rec_res": rm["res_label"],
+                "rec_atom": rm["atom_name"],
+                "lig_atom": lm["atom_name"],
+                "is_anchor": bool(rm["is_anchor"]),
+            })
+        raw_hb.sort(key=lambda x: (not x["is_anchor"], x["dist"]))
+        direct_hbonds = raw_hb[:24]
+
+    # 2. Shell waters (<= 8.0 A from ligand heavy atoms OR <= 6.0 A from canonical anchor cleft) + Water Bridges
+    waters_out: list[list[Any]] = []
+    water_bridges: list[dict[str, Any]] = []
+    n_bridge_waters = 0
+    n_first_shell = 0
+
+    if len(cand_idx):
+        cand_o = w_o_ws[cand_idx]
+        d_wl_heavy = np.min(np.linalg.norm(cand_o[:, None, :] - lig_heavy_xyz[None, :, :], axis=2), axis=1)
+        d_w_anc = np.linalg.norm(cand_o - trp_anchor_ctr, axis=1)
+        keep_local = np.nonzero((d_wl_heavy <= WATER_SHELL_CUTOFF_A) | (d_w_anc <= 6.0))[0]
+
+        if len(keep_local):
+            keep_o = cand_o[keep_local]
+            keep_d_heavy = d_wl_heavy[keep_local]
+            d_w_lpol = (
+                np.linalg.norm(keep_o[:, None, :] - lig_polar_xyz[None, :, :], axis=2)
+                if len(lig_polar_xyz)
+                else np.full((len(keep_local), 0), 99.0)
+            )
+            d_w_rpol = (
+                np.linalg.norm(keep_o[:, None, :] - rec_polar_xyz[None, :, :], axis=2)
+                if len(rec_polar_xyz)
+                else np.full((len(keep_local), 0), 99.0)
+            )
+
+            for k_i, loc_i in enumerate(keep_local):
+                gi = int(cand_idx[loc_i])
+                d_lh = float(keep_d_heavy[k_i])
+                tier = 0
+                if d_lh <= WATER_FIRST_SHELL_A:
+                    tier = 1
+                    n_first_shell += 1
+
+                # Check ligand-water-receptor water bridge (both legs <= 3.5 A)
+                is_bridge = False
+                if d_w_lpol.shape[1] and d_w_rpol.shape[1]:
+                    l_hits = np.nonzero(d_w_lpol[k_i] <= HBOND_CUTOFF_A)[0]
+                    r_hits = np.nonzero(d_w_rpol[k_i] <= HBOND_CUTOFF_A)[0]
+                    if len(l_hits) and len(r_hits):
+                        is_bridge = True
+                        tier = 2
+                        n_bridge_waters += 1
+                        best_li = int(l_hits[np.argmin(d_w_lpol[k_i, l_hits])])
+                        d_lw = float(d_w_lpol[k_i, best_li])
+                        lp = lig_polar_xyz[best_li]
+                        wp = keep_o[k_i]
+                        lm = lig_polar_meta[best_li]
+
+                        # Up to 2 distinct receptor residues per bridging water (anchor residues first)
+                        r_sorted = sorted(
+                            [int(rj) for rj in r_hits],
+                            key=lambda rj: (not pocket_polar_meta[rj]["is_anchor"], float(d_w_rpol[k_i, rj])),
+                        )
+                        seen_res: set[str] = set()
+                        for rj in r_sorted:
+                            rm = pocket_polar_meta[rj]
+                            if rm["res_label"] in seen_res:
+                                continue
+                            seen_res.add(rm["res_label"])
+                            rp = rec_polar_xyz[rj]
+                            water_bridges.append({
+                                "lig_p": [round(float(lp[0]), 2), round(float(lp[1]), 2), round(float(lp[2]), 2)],
+                                "wat_p": [round(float(wp[0]), 2), round(float(wp[1]), 2), round(float(wp[2]), 2)],
+                                "rec_p": [round(float(rp[0]), 2), round(float(rp[1]), 2), round(float(rp[2]), 2)],
+                                "d_lw": round(d_lw, 2),
+                                "d_wr": round(float(d_w_rpol[k_i, rj]), 2),
+                                "rec_res": rm["res_label"],
+                                "rec_atom": rm["atom_name"],
+                                "lig_atom": lm["atom_name"],
+                                "wat_id": int(water_resids[gi]),
+                                "is_anchor": bool(rm["is_anchor"]),
+                            })
+                            if len(seen_res) >= 2:
+                                break
+
+                o_p = w_o_ws[gi]
+                h1_p = w_h1_ws[gi]
+                h2_p = w_h2_ws[gi]
+                waters_out.append([
+                    round(float(o_p[0]), 2), round(float(o_p[1]), 2), round(float(o_p[2]), 2),
+                    round(float(h1_p[0]), 2), round(float(h1_p[1]), 2), round(float(h1_p[2]), 2),
+                    round(float(h2_p[0]), 2), round(float(h2_p[1]), 2), round(float(h2_p[2]), 2),
+                    int(tier),
+                    int(water_resids[gi]),
+                ])
+
+    frame_metrics = {
+        **metrics,
+        "waters_35A": int(n_first_shell),
+        "bridge_waters": int(n_bridge_waters),
+        "shell_waters_8A": int(len(waters_out)),
+        "direct_hbonds": int(len(direct_hbonds)),
+    }
+    return {
+        "frame_idx": int(frame_idx),
+        "time_ps": round(float(time_ps), 1),
+        "pocket_xyz": _flatten_xyz_round(pos_A[pocket_vis_idx], 2),
+        "ligand_xyz": _flatten_xyz_round(lig_xyz, 2),
+        "waters": waters_out,
+        "direct_hbonds": direct_hbonds,
+        "water_bridges": water_bridges,
+        "metrics": frame_metrics,
+    }
+
+
+def _extract_solvent_box_payload(
+    pos_A: np.ndarray,
+    box_A: np.ndarray,
+    n_rec: int,
+    n_lig: int,
+    lig_heavy_local: list[int],
+    water_triples: np.ndarray,
+    ion_records: list[tuple[int, str]],
+    seed: int = 20261213,
+) -> dict[str, Any]:
+    """Extract compact full-dodecahedron solvent box + 100% Na+/Cl- ions + representative bulk TIP3P cloud."""
+    rec_ctr = pos_A[:n_rec].mean(axis=0)
+    lig_ctr = pos_A[[n_rec + i for i in lig_heavy_local]].mean(axis=0)
+
+    w_o_ws = _wrap_wigner_seitz(pos_A[water_triples[:, 0]], rec_ctr, box_A)
+    n_waters_total = int(len(w_o_ws))
+
+    # Exclude pocket-shell waters around ligand (already rendered as full all-atom H-O-H sticks)
+    d_lig = np.linalg.norm(w_o_ws - lig_ctr, axis=1)
+    bulk_o = w_o_ws[d_lig > WATER_SHELL_CUTOFF_A]
+    if len(bulk_o) > MAX_BULK_WATERS_VIS:
+        rng = np.random.default_rng(seed)
+        pick = np.sort(rng.choice(len(bulk_o), size=MAX_BULK_WATERS_VIS, replace=False))
+        bulk_vis = bulk_o[pick]
+    else:
+        bulk_vis = bulk_o
+
+    ions_out: list[list[Any]] = []
+    n_na, n_cl = 0, 0
+    if ion_records:
+        ion_idx = np.asarray([idx for idx, _ in ion_records], dtype=int)
+        ion_ws = _wrap_wigner_seitz(pos_A[ion_idx], rec_ctr, box_A)
+        for (_, sym), xyz in zip(ion_records, ion_ws):
+            code = "NA" if sym.upper() == "NA" else "CL"
+            if code == "NA":
+                n_na += 1
+            else:
+                n_cl += 1
+            ions_out.append([round(float(xyz[0]), 2), round(float(xyz[1]), 2), round(float(xyz[2]), 2), code])
+
+    return {
+        "box_shape": "dodecahedron",
+        "box_vectors_A": [[round(float(v), 2) for v in row] for row in box_A],
+        "box_center_A": [round(float(v), 2) for v in rec_ctr],
+        "polyhedron_edges": _voronoi_box_edges(box_A, rec_ctr),
+        "n_waters_total": n_waters_total,
+        "n_waters_shown": int(len(bulk_vis)),
+        "n_na": n_na,
+        "n_cl": n_cl,
+        "n_atoms_total": int(len(pos_A)),
+        "ions": ions_out,
+        "bulk_waters_o": _flatten_xyz_round(bulk_vis, 1),
+    }
+
+
+def save_water_cache(cliff_tag: str, explicit_water: dict[str, Any], md_pocket_pdb: str, md_lig_sdf: str) -> Path:
+    """Persist gzip-compressed explicit-water MD trajectory cache for cloud/local instant viewing."""
+    MD_WATER_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = MD_WATER_CACHE_DIR / f"{cliff_tag}.json.gz"
+    bundle = {
+        "cliff_tag": cliff_tag,
+        "md_pocket_pdb": md_pocket_pdb,
+        "md_lig_sdf": md_lig_sdf,
+        "explicit_water": explicit_water,
+    }
+    raw = json.dumps(bundle, separators=(",", ":")).encode("utf-8")
+    with gzip.open(out_path, "wb", compresslevel=9) as f:
+        f.write(raw)
+    return out_path
+
+
+def load_water_cache(cliff_tag: str) -> dict[str, Any] | None:
+    path = MD_WATER_CACHE_DIR / f"{cliff_tag}.json.gz"
+    if not path.is_file():
+        return None
+    with gzip.open(path, "rb") as f:
+        return json.loads(f.read().decode("utf-8"))
+
+
 def run_stage_b_gpu_md(
     stage_a_res: dict[str, Any],
     progress_cb: Callable[[int, str], None] | None = None,
+    seed: int = 20261213,
 ) -> dict[str, Any]:
     """Run P1.5 Stage B GPU explicit-water TIP3P MD + 4-component OBC2 MM-GBSA on a Stage A result."""
     caps = detect_capabilities()
@@ -851,15 +1228,27 @@ def run_stage_b_gpu_md(
         rec_top, rec_pos = fixer.topology, fixer.positions
 
         lig_xml, lig_top, lig_pos = _openff_mol_to_openmm_xml(rdmol, "LIG")
+        lig_atoms = list(lig_top.atoms())
+        lig_polar_meta = [
+            {
+                "local_idx": i,
+                "atom_name": lig_atoms[i].name.strip(),
+            }
+            for i, a in enumerate(rdmol.GetAtoms())
+            if a.GetAtomicNum() in (7, 8, 16)
+        ]
+
         ff_exp = app.ForceField("amber14/protein.ff14SB.xml", "amber14/tip3p.xml", io.StringIO(lig_xml))
         ff_vac = app.ForceField("amber14/protein.ff14SB.xml", io.StringIO(lig_xml))
 
         mod_comp = app.Modeller(rec_top, rec_pos)
         mod_comp.add(lig_top, lig_pos)
         n_rec = rec_top.getNumAtoms()
+        n_lig = lig_top.getNumAtoms()
         n_tot = mod_comp.topology.getNumAtoms()
 
         trp_ref = _load_trp_ref("5K5S")
+        trp_anchor_ctr = np.mean([trp_ref["N"], trp_ref["CA"], trp_ref["COOH"]], axis=0)
         rec_pos_A0 = np.array([[p.x * 10.0, p.y * 10.0, p.z * 10.0] for p in rec_pos.value_in_unit(unit.nanometer)], dtype=float)
         trp_pts = np.array([v for k, v in trp_ref.items() if k != "COOH"], dtype=float)
         pocket_rids = set()
@@ -871,6 +1260,10 @@ def run_stage_b_gpu_md(
                     pocket_rids.add(int(atom.residue.id))
                 if d_trp <= 15.0:
                     pocket_vis_rids.add(int(atom.residue.id))
+
+        pocket_template_pdb, pocket_vis_idx, pocket_polar_meta = _build_pocket_template_and_indices(
+            rec_top, rec_pos_A0, pocket_vis_rids
+        )
 
         rec_cooh_idx, rec_nh3_idx, lb1_ca_idx, lb2_ca_idx, pocket_heavy_idx = [], [], [], [], []
         for atom in rec_top.atoms():
@@ -895,7 +1288,40 @@ def run_stage_b_gpu_md(
             ff_exp, model="tip3p", padding=0.7 * unit.nanometer, boxShape="dodecahedron",
             ionicStrength=0.15 * unit.molar, neutralize=True,
         )
-        water_o_idx = np.asarray([a.index for a in mod_sol.topology.atoms() if a.residue.name == "HOH" and a.name == "O"], dtype=int)
+
+        # Index every TIP3P water (O, H1, H2) and every Na+/Cl- ion once
+        water_triples_list: list[tuple[int, int, int]] = []
+        water_resids_list: list[int] = []
+        ion_records: list[tuple[int, str]] = []
+        for res in mod_sol.topology.residues():
+            if res.name == "HOH":
+                o_i = h1_i = h2_i = None
+                for a in res.atoms():
+                    if a.name == "O":
+                        o_i = a.index
+                    elif a.name in ("H1", "H"):
+                        h1_i = a.index
+                    elif a.name == "H2":
+                        h2_i = a.index
+                    elif a.element is not None and a.element.atomic_number == 1:
+                        if h1_i is None:
+                            h1_i = a.index
+                        elif h2_i is None:
+                            h2_i = a.index
+                if o_i is not None and h1_i is not None and h2_i is not None:
+                    water_triples_list.append((o_i, h1_i, h2_i))
+                    try:
+                        water_resids_list.append(int(res.id))
+                    except Exception:
+                        water_resids_list.append(len(water_resids_list) + 1)
+            else:
+                for a in res.atoms():
+                    if a.element is not None and a.element.symbol in ("Na", "Cl"):
+                        ion_records.append((a.index, a.element.symbol))
+
+        water_triples = np.asarray(water_triples_list, dtype=int)
+        water_resids = np.asarray(water_resids_list, dtype=int)
+        water_o_idx = water_triples[:, 0] if len(water_triples) else np.zeros((0,), dtype=int)
 
         sys_exp = ff_exp.createSystem(
             mod_sol.topology, nonbondedMethod=app.PME, nonbondedCutoff=0.9 * unit.nanometer,
@@ -939,12 +1365,36 @@ def run_stage_b_gpu_md(
             e_gb_pol = ctx_full.getState(getEnergy=True, groups={3}).getPotentialEnergy().value_in_unit(unit.kilojoule_per_mole) * KCAL
             return e_vdw, e_elec, e_gb_pol, e_gb_tot - e_gb_pol
 
+        def _geom_snapshot_metrics(pos_A: np.ndarray, lig_eq_heavy: np.ndarray) -> dict[str, Any]:
+            p_n = pos_A[n_rec + n_idx]
+            p_ca = pos_A[n_rec + ca_idx]
+            p_co = np.mean(pos_A[[n_rec + ci for ci in cooh_idxs]], axis=0)
+            nt_rmsd = math.sqrt((np.sum((p_n - trp_ref["N"]) ** 2) + np.sum((p_ca - trp_ref["CA"]) ** 2) + np.sum((p_co - trp_ref["COOH"]) ** 2)) / 3.0)
+            lig_cur_heavy = pos_A[[n_rec + i for i in lig_heavy_local]]
+            lig_rmsd = float(np.sqrt(np.mean(np.sum((lig_cur_heavy - lig_eq_heavy) ** 2, axis=1))))
+            pkt_rmsd = float(np.sqrt(np.mean(np.sum((pos_A[pocket_heavy_idx] - pocket_ref_A) ** 2, axis=1))))
+            lobe_cur = float(np.linalg.norm(pos_A[lb1_ca_idx].mean(axis=0) - pos_A[lb2_ca_idx].mean(axis=0)))
+            lobe_da = lobe_cur - lobe_dist_ref_A
+            co_pts = pos_A[[n_rec + ci for ci in cooh_idxs]]
+            ok_co = int(float(np.min(np.linalg.norm(co_pts[:, None, :] - pos_A[rec_cooh_idx][None, :, :], axis=2))) <= 3.5)
+            ok_nh = int(float(np.min(np.linalg.norm(pos_A[rec_nh3_idx] - p_n, axis=1))) <= 3.5)
+            dual_anc = int(ok_co and ok_nh and nt_rmsd <= 2.0)
+            return {
+                "nt_rmsd_A": round(nt_rmsd, 3),
+                "lig_rmsd_A": round(lig_rmsd, 3),
+                "pocket_rmsd_A": round(pkt_rmsd, 3),
+                "lobe_open_dA": round(lobe_da, 3),
+                "hb_cooh": ok_co,
+                "hb_nh3": ok_nh,
+                "dual_anchor": dual_anc,
+            }
+
         def _execute_md(safe_1fs: bool = False):
             dt_prod = 0.001 if safe_1fs else 0.002
             n_eq2 = 8000 if safe_1fs else 4000
             n_snap_steps = 2000 if safe_1fs else 1000
             integ = mm.LangevinMiddleIntegrator(300 * unit.kelvin, 5.0 / unit.picosecond, 0.001 * unit.picosecond)
-            integ.setRandomNumberSeed(20261213 + (100 if safe_1fs else 0))
+            integ.setRandomNumberSeed(seed + (1000 if safe_1fs else 0))
             sim = app.Simulation(mod_sol.topology, sys_exp, integ, plat, gprops)
             sim.context.setPositions(mod_sol.positions)
 
@@ -952,15 +1402,38 @@ def run_stage_b_gpu_md(
             sim.minimizeEnergy(tolerance=10.0 * unit.kilojoule_per_mole / unit.nanometer, maxIterations=4000 if safe_1fs else 2500)
 
             _prog(50, "10 ps NVT induced-fit equilibration in explicit TIP3P water (300 K)...")
-            sim.context.setVelocitiesToTemperature(50 * unit.kelvin, 20261213)
+            sim.context.setVelocitiesToTemperature(50 * unit.kelvin, seed)
             sim.context.setParameter("k_lig", 500.0)
             sim.step(2000)
             integ.setStepSize(dt_prod * unit.picosecond)
             integ.setFriction(2.0 / unit.picosecond)
             sim.step(n_eq2)
 
-            pos_eq = sim.context.getState(getPositions=True, enforcePeriodicBox=False).getPositions(asNumpy=True).value_in_unit(unit.angstrom)
-            lig_eq_heavy = pos_eq[[n_rec + i for i in lig_heavy_local]]
+            st_eq = sim.context.getState(getPositions=True, enforcePeriodicBox=False)
+            pos_eq_A = st_eq.getPositions(asNumpy=True).value_in_unit(unit.angstrom)
+            box_eq_A = st_eq.getPeriodicBoxVectors(asNumpy=True).value_in_unit(unit.angstrom)
+            lig_eq_heavy = pos_eq_A[[n_rec + i for i in lig_heavy_local]]
+
+            # Record Frame 0 (0 ps, end of induced-fit equilibration, right as ligand tether releases)
+            m0 = _geom_snapshot_metrics(pos_eq_A, lig_eq_heavy)
+            traj_frames: list[dict[str, Any]] = [
+                _extract_explicit_water_frame(
+                    frame_idx=0,
+                    time_ps=0.0,
+                    pos_A=pos_eq_A,
+                    box_A=box_eq_A,
+                    n_rec=n_rec,
+                    n_lig=n_lig,
+                    pocket_vis_idx=pocket_vis_idx,
+                    pocket_polar_meta=pocket_polar_meta,
+                    lig_heavy_local=lig_heavy_local,
+                    lig_polar_meta=lig_polar_meta,
+                    water_triples=water_triples,
+                    water_resids=water_resids,
+                    trp_anchor_ctr=trp_anchor_ctr,
+                    metrics={**m0, "dG_mmgbsa": None},
+                )
+            ]
 
             sim.context.setParameter("k_lig", 0.0)
             ctx_c_full, ctx_c_vdw = _build_4comp_gbsa_contexts(ff_vac, mod_comp.topology, plat, gprops)
@@ -970,6 +1443,7 @@ def run_stage_b_gpu_md(
             vdws, elecs, gbs, sasas, tots = [], [], [], [], []
             nt_rmsds, lig_rmsds, pkt_rmsds, lobe_dAs, hb_coohs, hb_nh3s, dual_ancs, wat_cnts = [], [], [], [], [], [], [], []
             final_pos_A = None
+            final_box_A = None
             try:
                 for snap in range(12):
                     _prog(56 + int((snap + 1) * 3.2), f"Unrestrained explicit-water MD & MM-GBSA snapshot {snap + 1}/12 ({(snap + 1) * 2} ps)...")
@@ -977,52 +1451,71 @@ def run_stage_b_gpu_md(
                     st = sim.context.getState(getPositions=True, enforcePeriodicBox=False)
                     pos_nm = st.getPositions(asNumpy=True)
                     pos_A = pos_nm.value_in_unit(unit.angstrom)
+                    box_A = st.getPeriodicBoxVectors(asNumpy=True).value_in_unit(unit.angstrom)
                     final_pos_A = pos_A
+                    final_box_A = box_A
 
                     cv, ce, cg, cs = _eval_4comp(ctx_c_full, ctx_c_vdw, pos_nm[:n_tot])
                     rv, re_, rg, rs = _eval_4comp(ctx_r_full, ctx_r_vdw, pos_nm[:n_rec])
                     lv, le_, lg, ls = _eval_4comp(ctx_l_full, ctx_l_vdw, pos_nm[n_rec:n_tot])
                     dv, de, dg, ds = cv - rv - lv, ce - re_ - le_, cg - rg - lg, cs - rs - ls
-                    vdws.append(dv); elecs.append(de); gbs.append(dg); sasas.append(ds); tots.append(dv + de + dg + ds)
+                    dg_snap = dv + de + dg + ds
+                    vdws.append(dv); elecs.append(de); gbs.append(dg); sasas.append(ds); tots.append(dg_snap)
 
-                    p_n = pos_A[n_rec + n_idx]
-                    p_ca = pos_A[n_rec + ca_idx]
-                    p_co = np.mean(pos_A[[n_rec + ci for ci in cooh_idxs]], axis=0)
-                    nt_rmsd = math.sqrt((np.sum((p_n - trp_ref["N"]) ** 2) + np.sum((p_ca - trp_ref["CA"]) ** 2) + np.sum((p_co - trp_ref["COOH"]) ** 2)) / 3.0)
-                    nt_rmsds.append(nt_rmsd)
+                    gm = _geom_snapshot_metrics(pos_A, lig_eq_heavy)
+                    nt_rmsds.append(gm["nt_rmsd_A"])
+                    lig_rmsds.append(gm["lig_rmsd_A"])
+                    pkt_rmsds.append(gm["pocket_rmsd_A"])
+                    lobe_dAs.append(gm["lobe_open_dA"])
+                    hb_coohs.append(gm["hb_cooh"])
+                    hb_nh3s.append(gm["hb_nh3"])
+                    dual_ancs.append(gm["dual_anchor"])
 
-                    lig_cur_heavy = pos_A[[n_rec + i for i in lig_heavy_local]]
-                    lig_rmsds.append(float(np.sqrt(np.mean(np.sum((lig_cur_heavy - lig_eq_heavy) ** 2, axis=1)))))
-                    pkt_rmsds.append(float(np.sqrt(np.mean(np.sum((pos_A[pocket_heavy_idx] - pocket_ref_A) ** 2, axis=1)))))
-                    lobe_cur = float(np.linalg.norm(pos_A[lb1_ca_idx].mean(axis=0) - pos_A[lb2_ca_idx].mean(axis=0)))
-                    lobe_dAs.append(lobe_cur - lobe_dist_ref_A)
-
-                    co_pts = pos_A[[n_rec + ci for ci in cooh_idxs]]
-                    ok_co = int(float(np.min(np.linalg.norm(co_pts[:, None, :] - pos_A[rec_cooh_idx][None, :, :], axis=2))) <= 3.5)
-                    ok_nh = int(float(np.min(np.linalg.norm(pos_A[rec_nh3_idx] - p_n, axis=1))) <= 3.5)
-                    hb_coohs.append(ok_co); hb_nh3s.append(ok_nh); dual_ancs.append(int(ok_co and ok_nh and nt_rmsd <= 2.0))
-
-                    box = st.getPeriodicBoxVectors(asNumpy=True).value_in_unit(unit.angstrom)
-                    box_inv = np.linalg.inv(box)
-                    lig_ctr = lig_cur_heavy.mean(axis=0)
-                    dw_frac = (pos_A[water_o_idx] - lig_ctr) @ box_inv
-                    dw_frac -= np.round(dw_frac)
-                    dw_mic = dw_frac @ box
-                    near_w = dw_mic[np.linalg.norm(dw_mic, axis=1) <= 12.0] + lig_ctr
-                    if len(near_w):
-                        d_wl = np.min(np.linalg.norm(near_w[:, None, :] - lig_cur_heavy[None, :, :], axis=2), axis=1)
-                        wat_cnts.append(int(np.sum(d_wl <= 3.5)))
-                    else:
-                        wat_cnts.append(0)
+                    fr = _extract_explicit_water_frame(
+                        frame_idx=snap + 1,
+                        time_ps=float((snap + 1) * 2),
+                        pos_A=pos_A,
+                        box_A=box_A,
+                        n_rec=n_rec,
+                        n_lig=n_lig,
+                        pocket_vis_idx=pocket_vis_idx,
+                        pocket_polar_meta=pocket_polar_meta,
+                        lig_heavy_local=lig_heavy_local,
+                        lig_polar_meta=lig_polar_meta,
+                        water_triples=water_triples,
+                        water_resids=water_resids,
+                        trp_anchor_ctr=trp_anchor_ctr,
+                        metrics={**gm, "dG_mmgbsa": round(float(dg_snap), 2)},
+                    )
+                    traj_frames.append(fr)
+                    wat_cnts.append(fr["metrics"]["waters_35A"])
             finally:
                 del ctx_c_full, ctx_c_vdw, ctx_r_full, ctx_r_vdw, ctx_l_full, ctx_l_vdw, sim
-            return vdws, elecs, gbs, sasas, tots, nt_rmsds, lig_rmsds, pkt_rmsds, lobe_dAs, hb_coohs, hb_nh3s, dual_ancs, wat_cnts, final_pos_A
+            return (
+                vdws, elecs, gbs, sasas, tots,
+                nt_rmsds, lig_rmsds, pkt_rmsds, lobe_dAs,
+                hb_coohs, hb_nh3s, dual_ancs, wat_cnts,
+                final_pos_A, final_box_A, traj_frames,
+            )
 
         try:
-            vdws, elecs, gbs, sasas, tots, nt_rmsds, lig_rmsds, pkt_rmsds, lobe_dAs, hb_coohs, hb_nh3s, dual_ancs, wat_cnts, final_pos_A = _execute_md(False)
+            (
+                vdws, elecs, gbs, sasas, tots,
+                nt_rmsds, lig_rmsds, pkt_rmsds, lobe_dAs,
+                hb_coohs, hb_nh3s, dual_ancs, wat_cnts,
+                final_pos_A, final_box_A, traj_frames,
+            ) = _execute_md(False)
         except Exception:
             _prog(35, "Retrying with 4000-step minimization + 1 fs safe integration...")
-            vdws, elecs, gbs, sasas, tots, nt_rmsds, lig_rmsds, pkt_rmsds, lobe_dAs, hb_coohs, hb_nh3s, dual_ancs, wat_cnts, final_pos_A = _execute_md(True)
+            (
+                vdws, elecs, gbs, sasas, tots,
+                nt_rmsds, lig_rmsds, pkt_rmsds, lobe_dAs,
+                hb_coohs, hb_nh3s, dual_ancs, wat_cnts,
+                final_pos_A, final_box_A, traj_frames,
+            ) = _execute_md(True)
+
+        assert final_pos_A is not None and final_box_A is not None
+        _prog(96, "Packing explicit TIP3P water trajectory, water bridges & dodecahedron solvent box...")
 
         # Extract post-MD ligand SDF & relaxed 15 A pocket PDB
         md_lig = Chem.Mol(rdmol)
@@ -1032,7 +1525,6 @@ def run_stage_b_gpu_md(
             conf_f.SetAtomPosition(i, (float(xyz[0]), float(xyz[1]), float(xyz[2])))
         md_lig_sdf = Chem.MolToMolBlock(md_lig)
 
-        # Write relaxed 15 A pocket heavy-atom PDB for accurate post-MD visualization
         buf = io.StringIO()
         app.PDBFile.writeFile(rec_top, [mm.Vec3(p[0] / 10.0, p[1] / 10.0, p[2] / 10.0) for p in final_pos_A[:n_rec]] * unit.nanometer, buf, keepIds=True)
         md_pocket_lines = []
@@ -1043,6 +1535,31 @@ def run_stage_b_gpu_md(
                     md_pocket_lines.append(ln)
         md_pocket_pdb = "\n".join(md_pocket_lines) + "\nTER\nEND\n"
         md_complex_pdb = build_complex_pdb(md_pocket_pdb, md_lig_sdf)
+
+        solvent_box = _extract_solvent_box_payload(
+            pos_A=final_pos_A,
+            box_A=final_box_A,
+            n_rec=n_rec,
+            n_lig=n_lig,
+            lig_heavy_local=lig_heavy_local,
+            water_triples=water_triples,
+            ion_records=ion_records,
+            seed=seed,
+        )
+
+        explicit_water_payload = {
+            "version": 1,
+            "water_model": "TIP3P",
+            "ionic_strength_M": 0.15,
+            "shell_cutoff_A": WATER_SHELL_CUTOFF_A,
+            "first_shell_cutoff_A": WATER_FIRST_SHELL_A,
+            "hbond_cutoff_A": HBOND_CUTOFF_A,
+            "n_frames": len(traj_frames),
+            "pocket_template_pdb": pocket_template_pdb,
+            "ligand_template_sdf": md_lig_sdf,
+            "frames": traj_frames,
+            "solvent_box": solvent_box,
+        }
 
         dG_mmgbsa = round(float(np.mean(tots)), 2)
         ens_strain = float(stage_a_res["stage_a"]["ens_strain_kcal"])
@@ -1084,6 +1601,7 @@ def run_stage_b_gpu_md(
             "ligand_sdf": md_lig_sdf,
             "receptor_pocket_pdb": md_pocket_pdb,
             "complex_pdb": md_complex_pdb,
+            "explicit_water": explicit_water_payload,
             "elapsed_s": round(float(stage_a_res["elapsed_s"]) + stage_b_data["elapsed_md_s"], 1),
         }
 
@@ -1094,13 +1612,29 @@ class Structure3DLibrary:
     def __init__(self) -> None:
         self.pocket_pdb_5k5s = (DATA_3D_DIR / "5K5S_vft_pocket.pdb").read_text(encoding="utf-8")
         self.native_trp_5k5s = (DATA_3D_DIR / "native_5K5S_TRP.pdb").read_text(encoding="utf-8")
+        vft_full_path = DATA_3D_DIR / "5K5S_chainA_vft.pdb"
+        self.full_vft_pdb_5k5s = vft_full_path.read_text(encoding="utf-8") if vft_full_path.is_file() else self.pocket_pdb_5k5s
         self.p1_rows: list[dict[str, Any]] = []
         self.p15_rows: list[dict[str, Any]] = []
         self.p15_by_tag: dict[str, dict[str, Any]] = {}
         self.p15_by_smiles: dict[str, dict[str, Any]] = {}
         self.p15_by_sid: dict[str, dict[str, Any]] = {}
         self.report: dict[str, Any] = {}
+        self._water_cache_mem: dict[str, dict[str, Any]] = {}
         self._load()
+
+    def available_water_tags(self) -> set[str]:
+        if not MD_WATER_CACHE_DIR.is_dir():
+            return set()
+        return {p.name[:-8] for p in MD_WATER_CACHE_DIR.glob("*.json.gz")}
+
+    def _get_cached_water_bundle(self, cliff_tag: str) -> dict[str, Any] | None:
+        if cliff_tag in self._water_cache_mem:
+            return self._water_cache_mem[cliff_tag]
+        bundle = load_water_cache(cliff_tag)
+        if bundle is not None:
+            self._water_cache_mem[cliff_tag] = bundle
+        return bundle
 
     def _load(self) -> None:
         p1_path = DATA_3D_DIR / "p1_docking_library.csv"
@@ -1133,6 +1667,7 @@ class Structure3DLibrary:
                     if m is not None:
                         sid_to_smi[r["sample_id"]] = Chem.MolToSmiles(m, isomericSmiles=True, canonical=True)
 
+        water_tags = self.available_water_tags()
         p15_path = DATA_3D_DIR / "p15_cliff_library.csv"
         if p15_path.is_file():
             with p15_path.open("r", encoding="utf-8-sig", newline="") as f:
@@ -1174,6 +1709,7 @@ class Structure3DLibrary:
                         "md_lobe_open_dA": round(float(r["md_lobe_open_dA"]), 3),
                         "md_dual_anchor_occ": round(float(r["md_dual_anchor_occ"]), 2),
                         "md_pocket_waters_35A": round(float(r["md_pocket_waters_35A"]), 2),
+                        "has_water_cache": r["cliff_tag"] in water_tags,
                         "verdict": verdict,
                     }
                     self.p15_rows.append(rec)
@@ -1188,9 +1724,19 @@ class Structure3DLibrary:
 
     def build_precomputed_result(self, rec: dict[str, Any]) -> dict[str, Any]:
         tag = rec["cliff_tag"]
-        sdf_path = CLIFF_POSES_DIR / f"5K5S_VFT_TRP_{tag}.sdf"
-        lig_sdf = sdf_path.read_text(encoding="utf-8") if sdf_path.is_file() else None
-        comp_pdb = build_complex_pdb(self.pocket_pdb_5k5s, lig_sdf) if lig_sdf else None
+        bundle = self._get_cached_water_bundle(tag)
+        if bundle is not None:
+            pocket_pdb = bundle.get("md_pocket_pdb") or self.pocket_pdb_5k5s
+            lig_sdf = bundle.get("md_lig_sdf")
+            explicit_water = bundle.get("explicit_water")
+            rec["has_water_cache"] = True
+        else:
+            pocket_pdb = self.pocket_pdb_5k5s
+            sdf_path = CLIFF_POSES_DIR / f"5K5S_VFT_TRP_{tag}.sdf"
+            lig_sdf = sdf_path.read_text(encoding="utf-8") if sdf_path.is_file() else None
+            explicit_water = None
+
+        comp_pdb = build_complex_pdb(pocket_pdb, lig_sdf) if lig_sdf else None
         return {
             "source": "precomputed_p15_library",
             "cliff_tag": tag,
@@ -1229,9 +1775,10 @@ class Structure3DLibrary:
                 "gpu_name": "NVIDIA GeForce GTX 1660 Ti (Precomputed P1.5 Benchmark)",
             },
             "ligand_sdf": lig_sdf,
-            "receptor_pocket_pdb": self.pocket_pdb_5k5s,
+            "receptor_pocket_pdb": pocket_pdb,
             "native_trp_pdb": self.native_trp_5k5s,
             "complex_pdb": comp_pdb,
+            "explicit_water": explicit_water,
             "elapsed_s": 0.0,
         }
 

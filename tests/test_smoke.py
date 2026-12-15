@@ -261,23 +261,36 @@ def test_live_http_server():
         assert st == 200 and b"track_b_stratum" in cbytes and b"track_b_within_stratum_pct" in cbytes
         assert b"Tier1_DualTrack_HighPriority" in cbytes and b"Tier2_BorderlineAD_CaSR_Lead" in cbytes
 
-        # Verify P1 / P1.5 3D Physical Filter endpoints (capabilities, precomputed library, async jobs, PDB/SDF export)
+        # Verify P1 / P1.5 3D Physical Filter endpoints (capabilities, precomputed library, explicit water, async jobs, PDB/SDF export)
         with urllib.request.urlopen(f"{base}/api/3d/capabilities") as r:
             c3 = json.loads(r.read())
             assert c3["ok"] and c3["capabilities"]["stage_a_rdkit"] and c3["capabilities"]["assets_ready"]
             assert c3["library_counts"]["p1_docking_n"] == 114 and c3["library_counts"]["p15_cliff_n"] == 28
+            assert c3["library_counts"]["p15_water_cache_n"] == 28, c3["library_counts"]
+
+        with urllib.request.urlopen(f"{base}/api/3d/assets/vft-receptor") as r:
+            vft_bytes = r.read()
+            assert len(vft_bytes) > 200_000 and b"SER A 147" in vft_bytes
 
         with urllib.request.urlopen(f"{base}/api/3d/library") as r:
             lib3 = json.loads(r.read())
             assert len(lib3["p15_cliff"]) == 28 and len(lib3["p1_docking"]) == 114
+            cached_tags = {row["cliff_tag"] for row in lib3["p15_cliff"] if row.get("has_water_cache")}
+            assert len(cached_tags) == 28, f"Expected 28 cached water trajectories, got {len(cached_tags)}"
 
         with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_18") as r:
             c18 = json.loads(r.read())["result"]
             assert c18["verdict"]["verdict_code"] == "pass_all_4" and "HETATM" in c18["complex_pdb"]
+            ew18 = c18.get("explicit_water")
+            assert ew18 and ew18["water_model"] == "TIP3P" and ew18["n_frames"] == 13 and len(ew18["frames"]) == 13
+            sbox = ew18["solvent_box"]
+            assert sbox["box_shape"] == "dodecahedron" and len(sbox["polyhedron_edges"]) == 24
+            assert sbox["n_waters_total"] > 10000 and len(sbox["ions"]) == sbox["n_na"] + sbox["n_cl"] and sbox["n_na"] > 0
 
         with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_02") as r:
             c02 = json.loads(r.read())["result"]
             assert c02["verdict"]["verdict_code"] == "cliff_alert"
+            assert c02.get("explicit_water") and len(c02["explicit_water"]["frames"]) == 13
 
         with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_18/download?fmt=pdb") as r:
             pdb_bytes = r.read()
