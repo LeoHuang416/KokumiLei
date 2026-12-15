@@ -996,6 +996,58 @@ function initEvents() {
     });
   }
 
+  // Jump from Page 01 Batch Screening Table straight to Page 02 3D Batch Funnel (Plan D, capped at 100)
+  const btn3dBatchJump = $("btnSendBatchTo3d");
+  if (btn3dBatchJump) {
+    btn3dBatchJump.addEventListener("click", async () => {
+      const results = state.batchData?.results || [];
+      if (!results.length) return;
+      const filtered = results.filter((r) => {
+        const rowStratum = r.track_b?.stratum === "gamma" ? "gamma" : "alpha";
+        if (state.batchStratumFilter !== "ALL" && rowStratum !== state.batchStratumFilter) return false;
+        if (state.batchFilter !== "ALL" && r.tier !== state.batchFilter) return false;
+        return Boolean(r.structure?.isomeric_smiles);
+      });
+      if (!filtered.length) {
+        showToast(state.lang === "zh" ? "当前筛选条件下暂无可送入 3D 的候选肽" : "No filtered peptides available to send to 3D.");
+        return;
+      }
+      const tierRank = {
+        Tier1_DualTrack_HighPriority: 1,
+        Confirmed_Sensory_Positive: 2,
+        Tier2_CaSR_High_MechanismLead: 3,
+        Tier2_SensoryPU_High_CheckCaSR: 4,
+        Tier2_BorderlineAD_CaSR_Lead: 5,
+        Tier3_LowerPriority: 6,
+      };
+      const sorted = [...filtered].sort((a, b) => (tierRank[a.tier] || 9) - (tierRank[b.tier] || 9));
+      const capped = sorted.slice(0, 100);
+      if (sorted.length > 100) {
+        showToast(
+          state.lang === "zh"
+            ? `已按优先级截取前 100 条（原 ${sorted.length} 条）送入 3D 物理滤网`
+            : `Sent top 100 priority leads (out of ${sorted.length}) to 3D Physical Filter`
+        );
+      } else {
+        showToast(
+          state.lang === "zh"
+            ? `已将 ${capped.length} 条双轨筛选候选送入 3D 物理滤网排雷`
+            : `Sent ${capped.length} Dual-Track candidates to 3D Physical Filter`
+        );
+      }
+      const payloadItems = capped.map((r, idx) => ({
+        query_id: r.query_id || `DT${idx + 1}`,
+        label: r.structure.compact_label,
+        sequence: r.structure.residues || r.structure.compact_label,
+        smiles: r.structure.isomeric_smiles,
+      }));
+      switchPage("structure3d");
+      if (window.Structure3DUI && window.Structure3DUI.receiveBatchFromPredict) {
+        await window.Structure3DUI.receiveBatchFromPredict(payloadItems);
+      }
+    });
+  }
+
   // Predict CTA + Ctrl+Enter shortcut
   $("btnPredict").addEventListener("click", () => runSinglePrediction());
   document.addEventListener("keydown", (e) => {

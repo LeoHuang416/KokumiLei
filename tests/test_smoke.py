@@ -7,6 +7,7 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -331,8 +332,54 @@ def test_live_http_server():
                 break
         assert j_gly and j_gly["status"] == "done" and j_gly["result"]["verdict"]["verdict_code"] == "anchor_blocked"
 
+        # Verify 3D Batch Funnel API: multi-line text + canonical SMILES dedup + cache hit + fast Stage A + export + >100 cap
+        batch_text = "Q1,γ-EVG\nQ2,g-Glu-Val-Gly\nQ3,γ-EVC\nQ4,γ-EVW\n"
+        st, body = _http_post_json(
+            f"{base}/api/3d/batch/jobs",
+            {"text": batch_text, "n_confs": 48, "use_vina": False, "prefer_precomputed": True},
+        )
+        assert st == 200
+        bj0 = json.loads(body)
+        assert bj0["ok"] and bj0["n_submitted"] == 4 and bj0["n_total"] == 3 and bj0["n_duplicates_removed"] == 1, bj0
+        bid = bj0["batch_id"]
+        b_final = None
+        for _ in range(90):
+            time.sleep(0.25)
+            with urllib.request.urlopen(f"{base}/api/3d/batch/jobs/{bid}") as r:
+                b_final = json.loads(r.read())
+            if b_final["status"] in ("done", "cancelled"):
+                break
+        assert b_final and b_final["status"] == "done" and b_final["n_done"] == 3 and b_final["n_cached"] >= 2, b_final
+        with urllib.request.urlopen(f"{base}/api/3d/batch/jobs/{bid}/item/0") as r:
+            it0 = json.loads(r.read())["result"]
+            assert it0["verdict"]["verdict_code"] == "pass_all_4" and it0["explicit_water"] is not None
+        with urllib.request.urlopen(f"{base}/api/3d/batch/jobs/{bid}/item/1") as r:
+            it1 = json.loads(r.read())["result"]
+            assert it1["anchor_found"] is True and it1["stage_a"]["ens_cb_cos"] > 0.90
+        with urllib.request.urlopen(f"{base}/api/3d/batch/jobs/{bid}/export?fmt=xlsx") as r:
+            assert len(r.read()) > 3500
+        with urllib.request.urlopen(f"{base}/api/3d/batch/jobs/{bid}/export?fmt=csv") as r:
+            assert b"Cbeta Cos" in r.read()
+
+        # Verify file upload batch endpoint (reusing sample_batch.csv -> 10 peptides)
+        st, body = _http_post_multipart(f"{base}/api/3d/batch/upload", "file", "sample_batch.csv", sample_bytes)
+        assert st == 200
+        up_j = json.loads(body)
+        assert up_j["ok"] and up_j["n_total"] == 10
+        # Test immediate cancel on uploaded batch
+        st, c_body = _http_post_json(f"{base}/api/3d/batch/jobs/{up_j['batch_id']}/cancel", {})
+        assert st == 200 and json.loads(c_body)["ok"]
+
+        # Verify >100 unique limit rejects cleanly with HTTP 400
+        over_text = "\n".join(f"G{'A' * (i % 4 + 1)}{'VLMIFWYSCTNQDEKRH'[i % 17]}{'GPAVLIM'[i // 17]}" for i in range(105))
+        try:
+            _http_post_json(f"{base}/api/3d/batch/jobs", {"text": over_text, "n_confs": 48})
+            raise AssertionError("Expected HTTP 400 when exceeding 100 unique batch items")
+        except urllib.error.HTTPError as he:
+            assert he.code == 400, he.code
+
         print(f"[PASS] Live HTTP server + batch screening ({b['n_success']}/10 rows, tiers={b['tier_counts']})")
-        print(f"[PASS] 3D Physical Filter API (caps={c3['capabilities']['gpu_name']}, live γ-EVC Cβ={j_final['result']['stage_a']['ens_cb_cos']:.3f}, glyco=anchor_blocked)")
+        print(f"[PASS] 3D Physical Filter API + Batch Funnel (caps={c3['capabilities']['gpu_name']}, live γ-EVC Cβ={j_final['result']['stage_a']['ens_cb_cos']:.3f}, batch dedup=1, cap=100)")
     finally:
         server.should_exit = True
         thread.join(timeout=5)

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KokumiLei — Dual-Track Kokumi Peptide Prediction Server</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='7' fill='%2316324F'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='monospace' font-weight='700' font-size='15'%3EKL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261215b" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261215d" />
 </head>
 <body>
   <!-- Top Academic Server Header -->
@@ -223,6 +223,7 @@
                 <div id="batchSummaryStats" class="muted-text"></div>
               </div>
               <div class="btn-group">
+                <button id="btnSendBatchTo3d" class="btn-3d-jump" type="button" data-i18n="btnSendBatchTo3d">送入 3D 物理滤网排雷 →</button>
                 <button id="btnExportXlsx" class="btn-outline" type="button" data-i18n="exportXlsx">导出 Excel</button>
                 <button id="btnExportCsv" class="btn-outline" type="button" data-i18n="exportCsv">导出 CSV</button>
                 <button id="btnCloseBatch" class="icon-btn" type="button" title="Close batch view">×</button>
@@ -424,11 +425,12 @@
           <div class="card panel-card">
             <div class="card-head">
               <div>
-                <h2 class="card-title" data-i18n="s3dTitle">3D 对接与物理滤网控制面板</h2>
+                <h2 class="card-title" data-i18n="s3dTitle">3D 物理滤网控制</h2>
               </div>
               <div class="mode-toggle" role="tablist">
-                <button id="s3dModeSeqBtn" class="mode-btn active" type="button" data-i18n="modeSequence">肽序列</button>
+                <button id="s3dModeSeqBtn" class="mode-btn active" type="button" data-i18n="s3dModeSingle">单条</button>
                 <button id="s3dModeSmiBtn" class="mode-btn" type="button">SMILES</button>
+                <button id="s3dModeBatchBtn" class="mode-btn" type="button" data-i18n="s3dModeBatch">批量</button>
               </div>
             </div>
 
@@ -449,48 +451,112 @@
                 <textarea id="s3dSmiInput" class="text-area mono" rows="3" placeholder="CC(C)[C@H](NC(=O)CC[C@H](N)C(=O)O)C(=O)NCC(=O)O" spellcheck="false"></textarea>
               </div>
 
-              <!-- CURATED CLIFF PRESETS -->
-              <div class="chip-section">
-                <div class="chip-label" data-i18n="s3dPresetLabel">悬崖对照快捷示例（点击秒查或重算）</div>
-                <div class="chip-row">
-                  <button class="example-btn s3d-preset" data-seq="γ-EVG" data-cliff="cliff_18" type="button"><span class="mono">γ-EVG</span><small>活性对照</small></button>
-                  <button class="example-btn s3d-preset" data-seq="γ-EVW" data-cliff="cliff_01" type="button"><span class="mono">γ-EVW</span><small>P3位阻</small></button>
-                  <button class="example-btn s3d-preset" data-seq="γ-EVY" data-cliff="cliff_02" type="button"><span class="mono">γ-EVY</span><small>脱锚悬崖</small></button>
-                  <button class="example-btn s3d-preset" data-seq="g-E-dV-G" data-cliff="cliff_07" type="button"><span class="mono">g-E-dV-G</span><small>手性悬崖</small></button>
-                  <button class="example-btn s3d-preset" data-seq="a-EV" data-cliff="cliff_05" type="button"><span class="mono">a-EV</span><small>骨架悬崖</small></button>
-                  <button class="example-btn s3d-preset" data-seq="γ-ED" data-cliff="cliff_10" type="button"><span class="mono">KO235</span><small>去溶剂化</small></button>
+              <!-- BATCH INPUT (Multi-line text + CSV/XLSX/TXT/FASTA file upload, max 100) -->
+              <div id="s3dBatchPanel" class="hidden">
+                <div class="batch3d-label-row">
+                  <label class="field-label" for="s3dBatchText" style="margin-bottom:0;" data-i18n="s3dBatchTextLabel">序列 / SMILES（≤100）</label>
+                  <div class="batch3d-mini-links">
+                    <button id="btn3dBatchExample" class="mini-link" type="button" data-i18n="s3dBatchLoadSample">载入示例</button>
+                    <span class="sep">·</span>
+                    <button id="btn3dBatchClear" class="mini-link danger-link" type="button" data-i18n="clearShort">清空</button>
+                  </div>
+                </div>
+                <textarea id="s3dBatchText" class="text-area mono batch3d-textarea" rows="5" placeholder="每行 1 条序列或 SMILES，也支持 ID,序列&#10;γ-EVG&#10;γ-EVC&#10;γ-EVW&#10;g-E-dV-G" spellcheck="false"></textarea>
+                <div class="batch3d-count-row">
+                  <span class="muted-text" style="font-size:10.5px;" data-i18n="s3dBatchDedupHint">自动按手性 SMILES 去重</span>
+                  <span id="s3dBatchLineCount" class="mono batch3d-count-pill">0 / 100</span>
+                </div>
+
+                <div id="s3dBatchDropZone" class="drop-zone batch3d-drop-zone">
+                  <input id="s3dBatchFileInput" type="file" accept=".csv,.tsv,.xlsx,.xlsm,.txt,.fasta,.fa,.faa" hidden />
+                  <div class="batch3d-drop-inner">
+                    <span aria-hidden="true">⬆</span>
+                    <span id="s3dBatchDropText" data-i18n="s3dBatchDropText">拖拽或选择 .csv / .xlsx / .txt / .fasta</span>
+                  </div>
+                  <div id="s3dBatchFileRow" class="batch3d-file-row hidden">
+                    <span id="s3dBatchFileName" class="mono"></span>
+                    <button id="btn3dBatchClearFile" class="batch3d-file-clear" type="button" title="Remove file">×</button>
+                  </div>
+                </div>
+                <div class="template-links mt-6" style="font-size:11px;">
+                  <a href="/api/template?fmt=csv" class="mini-link" download data-i18n="dlCsvTemplate">下载 CSV 模板</a>
+                  <span class="sep">·</span>
+                  <a href="/api/template?fmt=fasta" class="mini-link" download>FASTA</a>
+                </div>
+
+                <div class="chip-section mt-10">
+                  <div class="chip-label" data-i18n="s3dBatchSpeedLabel">Stage A 批量初筛速度档</div>
+                  <div class="batch-speed-group">
+                    <label id="s3dSpeedFastOpt" class="speed-opt is-selected">
+                      <input type="radio" name="s3dBatchConfs" value="48" checked />
+                      <span><strong data-i18n="s3dSpeedFast">极速 48 构象</strong><small>~1.5s/肽</small></span>
+                    </label>
+                    <label id="s3dSpeedStdOpt" class="speed-opt">
+                      <input type="radio" name="s3dBatchConfs" value="84" />
+                      <span><strong data-i18n="s3dSpeedStd">标准 84 构象</strong><small>~3s/肽</small></span>
+                    </label>
+                  </div>
+                </div>
+
+                <label class="check-row">
+                  <input id="s3dBatchPreferCache" type="checkbox" checked />
+                  <span data-i18n="s3dBatchPreferCache">命中 28 肽库或历史缓存时 0 秒秒载</span>
+                </label>
+                <label id="s3dBatchVinaRow" class="check-row">
+                  <input id="s3dBatchUseVina" type="checkbox" />
+                  <span data-i18n="s3dBatchUseVina">批量附加本地 Vina 打分（默认关闭以提速）</span>
+                </label>
+
+                <div class="batch3d-funnel-tip" data-i18n="s3dBatchFunnelTip">
+                  漏斗模式：先全量快速跑 Stage A 逐条回显；初筛后勾选绿灯/边界候选，一键送入 Stage B GPU 显式水 MD 排队终审。
                 </div>
               </div>
 
-              <!-- STAGE SELECTOR -->
-              <div class="chip-section">
-                <div class="chip-label" data-i18n="s3dStageLabel">选择物理滤网深度</div>
-                <div class="stage-radio-group">
-                  <label id="s3dOptA" class="stage-option is-selected">
-                    <input type="radio" name="s3dStage" value="stage_a" checked />
-                    <div>
-                      <div class="stage-opt-title" data-i18n="s3dStageAName">Stage A · N-端锚定快速滤网</div>
-                      <div class="stage-opt-desc" data-i18n="s3dStageADesc">全环境可用（~5–15 秒）：双受体 5K5S/7M3G Cβ 对齐 + 构象内应变 + 锚定打分</div>
-                    </div>
-                  </label>
-                  <label id="s3dOptB" class="stage-option">
-                    <input type="radio" name="s3dStage" value="stage_b_md" id="s3dRadioB" />
-                    <div>
-                      <div class="stage-opt-title" data-i18n="s3dStageBName">Stage A + B · GPU 显式水 MD 深度滤网</div>
-                      <div id="s3dStageBDesc" class="stage-opt-desc" data-i18n="s3dStageBDesc">本地 GPU 解锁（~75 秒异步）：TIP3P 显式水诱导契合 + 口袋畸变 + 末端漂移 + 4 分量 MM-GBSA</div>
-                    </div>
-                  </label>
+              <!-- SINGLE-MOLECULE CONTROLS (Hidden in Batch Mode) -->
+              <div id="s3dSingleControls">
+                <!-- CURATED CLIFF PRESETS -->
+                <div class="chip-section">
+                  <div class="chip-label" data-i18n="s3dPresetLabel">悬崖对照快捷示例（点击秒查或重算）</div>
+                  <div class="chip-row">
+                    <button class="example-btn s3d-preset" data-seq="γ-EVG" data-cliff="cliff_18" type="button"><span class="mono">γ-EVG</span><small>活性对照</small></button>
+                    <button class="example-btn s3d-preset" data-seq="γ-EVW" data-cliff="cliff_01" type="button"><span class="mono">γ-EVW</span><small>P3位阻</small></button>
+                    <button class="example-btn s3d-preset" data-seq="γ-EVY" data-cliff="cliff_02" type="button"><span class="mono">γ-EVY</span><small>脱锚悬崖</small></button>
+                    <button class="example-btn s3d-preset" data-seq="g-E-dV-G" data-cliff="cliff_07" type="button"><span class="mono">g-E-dV-G</span><small>手性悬崖</small></button>
+                    <button class="example-btn s3d-preset" data-seq="a-EV" data-cliff="cliff_05" type="button"><span class="mono">a-EV</span><small>骨架悬崖</small></button>
+                    <button class="example-btn s3d-preset" data-seq="γ-ED" data-cliff="cliff_10" type="button"><span class="mono">KO235</span><small>去溶剂化</small></button>
+                  </div>
                 </div>
-              </div>
 
-              <label class="check-row">
-                <input id="s3dPreferCache" type="checkbox" checked />
-                <span data-i18n="s3dPreferCache">命中 28 条预计算悬崖库时优先秒载（取消勾选可强制实时重算）</span>
-              </label>
-              <label id="s3dVinaRow" class="check-row">
-                <input id="s3dUseVina" type="checkbox" checked />
-                <span data-i18n="s3dUseVina">启用本地 AutoDock Vina 锚定局部打分</span>
-              </label>
+                <!-- STAGE SELECTOR -->
+                <div class="chip-section">
+                  <div class="chip-label" data-i18n="s3dStageLabel">选择物理滤网深度</div>
+                  <div class="stage-radio-group">
+                    <label id="s3dOptA" class="stage-option is-selected">
+                      <input type="radio" name="s3dStage" value="stage_a" checked />
+                      <div>
+                        <div class="stage-opt-title" data-i18n="s3dStageAName">Stage A · N-端锚定快速滤网</div>
+                        <div class="stage-opt-desc" data-i18n="s3dStageADesc">全环境可用（~2–5 秒）：多线程 5K5S/7M3G Cβ 对齐 + 构象内应变 + 锚定打分</div>
+                      </div>
+                    </label>
+                    <label id="s3dOptB" class="stage-option">
+                      <input type="radio" name="s3dStage" value="stage_b_md" id="s3dRadioB" />
+                      <div>
+                        <div class="stage-opt-title" data-i18n="s3dStageBName">Stage A + B · GPU 显式水 MD 深度滤网</div>
+                        <div id="s3dStageBDesc" class="stage-opt-desc" data-i18n="s3dStageBDesc">本地 GPU 解锁（~75 秒异步）：TIP3P 显式水诱导契合 + 口袋畸变 + 末端漂移 + 4 分量 MM-GBSA</div>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <label class="check-row">
+                  <input id="s3dPreferCache" type="checkbox" checked />
+                  <span data-i18n="s3dPreferCache">命中 28 条预计算悬崖库时优先秒载（取消勾选可强制实时重算）</span>
+                </label>
+                <label id="s3dVinaRow" class="check-row">
+                  <input id="s3dUseVina" type="checkbox" checked />
+                  <span data-i18n="s3dUseVina">启用本地 AutoDock Vina 锚定局部打分</span>
+                </label>
+              </div>
 
               <div id="s3dProgressCard" class="progress-card hidden">
                 <div class="progress-head">
@@ -508,7 +574,7 @@
 
             <div class="panel-footer">
               <button id="btnRun3d" class="btn-primary" type="button">
-                <span data-i18n="s3dRunBtn">运行 3D 物理滤网</span>
+                <span id="btnRun3dText" data-i18n="s3dRunBtn">运行 3D 物理滤网</span>
               </button>
             </div>
           </div>
@@ -516,6 +582,48 @@
 
         <!-- RIGHT MAIN 3D WORKSPACE -->
         <section class="col-center">
+          <!-- STREAMING 3D BATCH FUNNEL RESULTS CARD (Hidden until a 3D batch runs) -->
+          <div id="s3dBatchCard" class="card batch3d-card hidden">
+            <div class="card-head batch3d-card-head">
+              <div class="batch3d-head-left">
+                <h2 class="card-title">
+                  <span data-i18n="s3dBatchCardTitle">3D 批量漏斗筛选工作台</span>
+                  <span id="s3dBatchMetaBadge" class="meta-pill mono"></span>
+                </h2>
+                <div id="s3dBatchSubStatus" class="muted-text" style="font-size:11.5px;"></div>
+              </div>
+              <div class="batch3d-head-actions">
+                <button id="btn3dBatchStop" class="mini-btn batch3d-stop-btn hidden" type="button" data-i18n="s3dBatchStopBtn">⏹ 停止剩余</button>
+                <button id="btn3dBatchSelectPass" class="mini-btn" type="button" data-i18n="s3dBatchSelPass">全选绿灯</button>
+                <button id="btn3dBatchClearSel" class="mini-btn" type="button" data-i18n="s3dBatchClearSel">清空勾选</button>
+                <button id="btn3dBatchRunStageB" class="mini-btn upgrade-md-btn" type="button" disabled>💧 Stage B MD (0)</button>
+                <button id="btn3dBatchExportXlsx" class="mini-btn" type="button">Excel</button>
+                <button id="btn3dBatchExportCsv" class="mini-btn" type="button">CSV</button>
+                <button id="btn3dBatchClose" class="icon-btn" type="button" title="Close batch table" style="width:26px;height:26px;font-size:14px;">×</button>
+              </div>
+            </div>
+
+            <div id="s3dBatchProgBarWrap" class="batch3d-prog-strip hidden">
+              <div class="batch3d-prog-head">
+                <span id="s3dBatchProgLabel"></span>
+                <span id="s3dBatchProgEta" class="mono"></span>
+              </div>
+              <div class="progress-track">
+                <div id="s3dBatchProgFill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <div id="s3dBatchParseErr" class="batch-error-box hidden"></div>
+            <div id="s3dBatchFilters" class="tier-filter-bar"></div>
+
+            <div class="table-wrap" style="max-height: 265px;">
+              <table class="data-table batch3d-table">
+                <thead id="s3dBatchHead"></thead>
+                <tbody id="s3dBatchBody"></tbody>
+              </table>
+            </div>
+          </div>
+
           <!-- Verdict + Four-Light Scorecard -->
           <div class="card scorecard-card">
             <div id="s3dEmptyState" class="empty-state">
@@ -778,8 +886,8 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="https://3dmol.org/build/3Dmol-min.js"></script>
-  <script src="/static/i18n.js?v=20261215b"></script>
-  <script src="/static/structure3d.js?v=20261215b"></script>
-  <script src="/static/app.js?v=20261215b"></script>
+  <script src="/static/i18n.js?v=20261215d"></script>
+  <script src="/static/structure3d.js?v=20261215d"></script>
+  <script src="/static/app.js?v=20261215d"></script>
 </body>
 </html>

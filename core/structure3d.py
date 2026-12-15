@@ -45,6 +45,7 @@ WATER_SHELL_CUTOFF_A = 8.0
 WATER_FIRST_SHELL_A = 3.5
 HBOND_CUTOFF_A = 3.5
 MAX_BULK_WATERS_VIS = 2600
+MAX_3D_BATCH = 100
 
 # Verified canonical VFT orthosteric anchor atoms in 5K5S (Geng et al., Nature 2016)
 VFT_COOH_ANCHOR = {(145, "OG1"), (147, "N"), (147, "OG"), (168, "N"), (170, "OG"), (170, "N")}
@@ -78,6 +79,14 @@ THRESHOLDS = {
 _CAP_CACHE: dict[str, Any] | None = None
 _LIB_SINGLETON: "Structure3DLibrary | None" = None
 _GPU_LOCK = threading.Lock()
+_TRP_REF_CACHE: dict[str, dict[str, np.ndarray]] = {}
+_POCKET_HEAVY_CACHE: dict[str, np.ndarray] = {}
+_STAGE_B_REC_CACHE: dict[str, Any] | None = None
+_LIVE_CACHE_LOCK = threading.Lock()
+_LIVE_STAGE_A_CACHE: dict[tuple[str, int, bool], dict[str, Any]] = {}
+_LIVE_STAGE_B_CACHE: dict[str, dict[str, Any]] = {}
+_MAX_LIVE_STAGE_A = 320
+_MAX_LIVE_STAGE_B = 48
 
 
 # ==================== RUNTIME CAPABILITY DETECTION ====================
@@ -195,16 +204,23 @@ def detect_capabilities(force_refresh: bool = False) -> dict[str, Any]:
 # ==================== RECEPTOR GEOMETRY & PDB/SDF HELPERS ====================
 
 def _load_trp_ref(name: str) -> dict[str, np.ndarray]:
+    cached = _TRP_REF_CACHE.get(name)
+    if cached is not None:
+        return cached
     path = DATA_3D_DIR / f"native_{name}_TRP.pdb"
     pts: dict[str, np.ndarray] = {}
     for ln in path.read_text(encoding="utf-8").splitlines():
         if ln.startswith(("ATOM", "HETATM")):
             pts[ln[12:16].strip()] = np.array([float(ln[30:38]), float(ln[38:46]), float(ln[46:54])], dtype=float)
     pts["COOH"] = np.mean([pts["C"], pts["O"], pts["OXT"]], axis=0)
+    _TRP_REF_CACHE[name] = pts
     return pts
 
 
 def _load_pocket_heavy_coords(name: str) -> np.ndarray:
+    cached = _POCKET_HEAVY_CACHE.get(name)
+    if cached is not None:
+        return cached
     path = DATA_3D_DIR / f"{name}_vft_pocket.pdb"
     coords = []
     for ln in path.read_text(encoding="utf-8").splitlines():
@@ -212,7 +228,9 @@ def _load_pocket_heavy_coords(name: str) -> np.ndarray:
             elem = (ln[76:78].strip() or ln[12:16].strip()[0]).upper()
             if elem != "H":
                 coords.append([float(ln[30:38]), float(ln[38:46]), float(ln[46:54])])
-    return np.asarray(coords, dtype=float)
+    arr = np.asarray(coords, dtype=float)
+    _POCKET_HEAVY_CACHE[name] = arr
+    return arr
 
 
 def _kabsch_align(P: np.ndarray, Q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -518,22 +536,29 @@ def run_stage_a_filter(
     if not cids:
         raise ValueError("Failed to embed 3D conformers for this SMILES.")
 
-    # MMFF94s optimization & global minimum energy
-    mmff_props = AllChem.MMFFGetMoleculeProperties(mol_h, mmffVariant="MMFF94s")
+    # Multithreaded C++ MMFF94s conformer optimization (3-5x faster than serial Python loop; UFF fallback)
     conf_energies: dict[int, float] = {}
-    for cid in cids:
-        if mmff_props is not None:
-            ff = AllChem.MMFFGetMoleculeForceField(mol_h, mmff_props, confId=cid)
-            if ff is not None:
-                ff.Minimize(maxIts=300)
-                conf_energies[cid] = float(ff.CalcEnergy())
-                continue
-        uff = AllChem.UFFGetMoleculeForceField(mol_h, confId=cid)
-        if uff is not None:
-            uff.Minimize(maxIts=300)
-            conf_energies[cid] = float(uff.CalcEnergy())
+    try:
+        mmff_res = AllChem.MMFFOptimizeMoleculeConfs(mol_h, numThreads=0, maxIters=300, mmffVariant="MMFF94s")
+    except Exception:
+        mmff_res = [(-1, 0.0)] * len(cids)
+
+    missing_cids: list[int] = []
+    for cid, (status, energy) in zip(cids, mmff_res):
+        if status != -1 and math.isfinite(float(energy)):
+            conf_energies[cid] = float(energy)
         else:
-            conf_energies[cid] = 0.0
+            missing_cids.append(cid)
+
+    if missing_cids:
+        try:
+            uff_res = AllChem.UFFOptimizeMoleculeConfs(mol_h, numThreads=0, maxIters=300)
+            for cid, (status, energy) in zip(cids, uff_res):
+                if cid not in conf_energies:
+                    conf_energies[cid] = float(energy) if (status != -1 and math.isfinite(float(energy))) else 0.0
+        except Exception:
+            for cid in missing_cids:
+                conf_energies[cid] = 0.0
 
     e_min = min(conf_energies.values()) if conf_energies else 0.0
     heavy_idxs = [a.GetIdx() for a in mol_h.GetAtoms() if a.GetAtomicNum() > 1]
@@ -1188,6 +1213,75 @@ def load_water_cache(cliff_tag: str) -> dict[str, Any] | None:
         return json.loads(f.read().decode("utf-8"))
 
 
+def _get_stage_b_receptor_cache() -> dict[str, Any]:
+    """Prepare and cache 5K5S Chain A VFT receptor topology/positions & pocket indices once per process."""
+    global _STAGE_B_REC_CACHE
+    if _STAGE_B_REC_CACHE is not None:
+        return _STAGE_B_REC_CACHE
+
+    from openmm import unit
+    from pdbfixer import PDBFixer
+
+    fixer = PDBFixer(pdbfile=io.StringIO((DATA_3D_DIR / "5K5S_chainA_vft.pdb").read_text(encoding="utf-8")))
+    fixer.missingResidues = {}
+    fixer.findNonstandardResidues()
+    fixer.findMissingAtoms()
+    fixer.addMissingAtoms()
+    fixer.addMissingHydrogens(7.4)
+    rec_top, rec_pos = fixer.topology, fixer.positions
+
+    trp_ref = _load_trp_ref("5K5S")
+    trp_anchor_ctr = np.mean([trp_ref["N"], trp_ref["CA"], trp_ref["COOH"]], axis=0)
+    rec_pos_A0 = np.array([[p.x * 10.0, p.y * 10.0, p.z * 10.0] for p in rec_pos.value_in_unit(unit.nanometer)], dtype=float)
+    trp_pts = np.array([v for k, v in trp_ref.items() if k != "COOH"], dtype=float)
+    pocket_rids = set()
+    pocket_vis_rids = set()
+    for atom in rec_top.atoms():
+        if atom.element is not None and atom.element.atomic_number > 1:
+            d_trp = float(np.min(np.linalg.norm(trp_pts - rec_pos_A0[atom.index], axis=1)))
+            if d_trp <= 5.5:
+                pocket_rids.add(int(atom.residue.id))
+            if d_trp <= 15.0:
+                pocket_vis_rids.add(int(atom.residue.id))
+
+    pocket_template_pdb, pocket_vis_idx, pocket_polar_meta = _build_pocket_template_and_indices(
+        rec_top, rec_pos_A0, pocket_vis_rids
+    )
+
+    rec_cooh_idx, rec_nh3_idx, lb1_ca_idx, lb2_ca_idx, pocket_heavy_idx = [], [], [], [], []
+    for atom in rec_top.atoms():
+        rid = int(atom.residue.id)
+        if (rid, atom.name) in VFT_COOH_ANCHOR:
+            rec_cooh_idx.append(atom.index)
+        if (rid, atom.name) in VFT_NH3_ANCHOR:
+            rec_nh3_idx.append(atom.index)
+        if atom.name == "CA" and rid in VFT_LB1_CA_RIDS:
+            lb1_ca_idx.append(atom.index)
+        if atom.name == "CA" and rid in VFT_LB2_CA_RIDS:
+            lb2_ca_idx.append(atom.index)
+        if rid in pocket_rids and atom.element is not None and atom.element.atomic_number > 1:
+            pocket_heavy_idx.append(atom.index)
+
+    _STAGE_B_REC_CACHE = {
+        "rec_top": rec_top,
+        "rec_pos": rec_pos,
+        "trp_ref": trp_ref,
+        "trp_anchor_ctr": trp_anchor_ctr,
+        "pocket_vis_rids": pocket_vis_rids,
+        "pocket_template_pdb": pocket_template_pdb,
+        "pocket_vis_idx": pocket_vis_idx,
+        "pocket_polar_meta": pocket_polar_meta,
+        "rec_cooh_idx": rec_cooh_idx,
+        "rec_nh3_idx": rec_nh3_idx,
+        "lb1_ca_idx": lb1_ca_idx,
+        "lb2_ca_idx": lb2_ca_idx,
+        "pocket_heavy_idx": pocket_heavy_idx,
+        "pocket_ref_A": rec_pos_A0[pocket_heavy_idx],
+        "lobe_dist_ref_A": float(np.linalg.norm(rec_pos_A0[lb1_ca_idx].mean(axis=0) - rec_pos_A0[lb2_ca_idx].mean(axis=0))),
+    }
+    return _STAGE_B_REC_CACHE
+
+
 def run_stage_b_gpu_md(
     stage_a_res: dict[str, Any],
     progress_cb: Callable[[int, str], None] | None = None,
@@ -1207,7 +1301,6 @@ def run_stage_b_gpu_md(
     with _GPU_LOCK:
         import openmm as mm
         from openmm import app, unit
-        from pdbfixer import PDBFixer
 
         t0 = time.perf_counter()
         KCAL = 1.0 / 4.184
@@ -1219,13 +1312,22 @@ def run_stage_b_gpu_md(
         n_idx, ca_idx, cooh_idxs, _ = anchor_info
         lig_heavy_local = [a.GetIdx() for a in rdmol.GetAtoms() if a.GetAtomicNum() > 1]
 
-        fixer = PDBFixer(pdbfile=io.StringIO((DATA_3D_DIR / "5K5S_chainA_vft.pdb").read_text(encoding="utf-8")))
-        fixer.missingResidues = {}
-        fixer.findNonstandardResidues()
-        fixer.findMissingAtoms()
-        fixer.addMissingAtoms()
-        fixer.addMissingHydrogens(7.4)
-        rec_top, rec_pos = fixer.topology, fixer.positions
+        rc = _get_stage_b_receptor_cache()
+        rec_top = rc["rec_top"]
+        rec_pos = rc["rec_pos"]
+        trp_ref = rc["trp_ref"]
+        trp_anchor_ctr = rc["trp_anchor_ctr"]
+        pocket_vis_rids = rc["pocket_vis_rids"]
+        pocket_template_pdb = rc["pocket_template_pdb"]
+        pocket_vis_idx = rc["pocket_vis_idx"]
+        pocket_polar_meta = rc["pocket_polar_meta"]
+        rec_cooh_idx = rc["rec_cooh_idx"]
+        rec_nh3_idx = rc["rec_nh3_idx"]
+        lb1_ca_idx = rc["lb1_ca_idx"]
+        lb2_ca_idx = rc["lb2_ca_idx"]
+        pocket_heavy_idx = rc["pocket_heavy_idx"]
+        pocket_ref_A = rc["pocket_ref_A"]
+        lobe_dist_ref_A = rc["lobe_dist_ref_A"]
 
         lig_xml, lig_top, lig_pos = _openff_mol_to_openmm_xml(rdmol, "LIG")
         lig_atoms = list(lig_top.atoms())
@@ -1246,41 +1348,6 @@ def run_stage_b_gpu_md(
         n_rec = rec_top.getNumAtoms()
         n_lig = lig_top.getNumAtoms()
         n_tot = mod_comp.topology.getNumAtoms()
-
-        trp_ref = _load_trp_ref("5K5S")
-        trp_anchor_ctr = np.mean([trp_ref["N"], trp_ref["CA"], trp_ref["COOH"]], axis=0)
-        rec_pos_A0 = np.array([[p.x * 10.0, p.y * 10.0, p.z * 10.0] for p in rec_pos.value_in_unit(unit.nanometer)], dtype=float)
-        trp_pts = np.array([v for k, v in trp_ref.items() if k != "COOH"], dtype=float)
-        pocket_rids = set()
-        pocket_vis_rids = set()
-        for atom in rec_top.atoms():
-            if atom.element is not None and atom.element.atomic_number > 1:
-                d_trp = float(np.min(np.linalg.norm(trp_pts - rec_pos_A0[atom.index], axis=1)))
-                if d_trp <= 5.5:
-                    pocket_rids.add(int(atom.residue.id))
-                if d_trp <= 15.0:
-                    pocket_vis_rids.add(int(atom.residue.id))
-
-        pocket_template_pdb, pocket_vis_idx, pocket_polar_meta = _build_pocket_template_and_indices(
-            rec_top, rec_pos_A0, pocket_vis_rids
-        )
-
-        rec_cooh_idx, rec_nh3_idx, lb1_ca_idx, lb2_ca_idx, pocket_heavy_idx = [], [], [], [], []
-        for atom in rec_top.atoms():
-            rid = int(atom.residue.id)
-            if (rid, atom.name) in VFT_COOH_ANCHOR:
-                rec_cooh_idx.append(atom.index)
-            if (rid, atom.name) in VFT_NH3_ANCHOR:
-                rec_nh3_idx.append(atom.index)
-            if atom.name == "CA" and rid in VFT_LB1_CA_RIDS:
-                lb1_ca_idx.append(atom.index)
-            if atom.name == "CA" and rid in VFT_LB2_CA_RIDS:
-                lb2_ca_idx.append(atom.index)
-            if rid in pocket_rids and atom.element is not None and atom.element.atomic_number > 1:
-                pocket_heavy_idx.append(atom.index)
-
-        pocket_ref_A = rec_pos_A0[pocket_heavy_idx]
-        lobe_dist_ref_A = float(np.linalg.norm(rec_pos_A0[lb1_ca_idx].mean(axis=0) - rec_pos_A0[lb2_ca_idx].mean(axis=0)))
 
         _prog(28, "Solvating complex in dodecahedron explicit TIP3P water + 0.15 M NaCl...")
         mod_sol = app.Modeller(mod_comp.topology, mod_comp.positions)
@@ -1796,3 +1863,360 @@ def get_3d_library() -> Structure3DLibrary:
     if _LIB_SINGLETON is None:
         _LIB_SINGLETON = Structure3DLibrary()
     return _LIB_SINGLETON
+
+
+# ==================== SESSION CACHE, BATCH PARSING/DEDUP & EXPORT ====================
+
+def canonicalize_smiles_3d(smiles: str) -> str | None:
+    m = Chem.MolFromSmiles(smiles)
+    if m is None:
+        return None
+    return Chem.MolToSmiles(m, isomericSmiles=True, canonical=True)
+
+
+def lookup_cached_3d(
+    smiles: str,
+    stage: str = "stage_a",
+    n_confs: int = 84,
+    use_vina: bool = False,
+    prefer_precomputed: bool = True,
+) -> dict[str, Any] | None:
+    """Lookup instant cached 3D result: 28-peptide P1.5 benchmark -> live Stage B cache -> live Stage A cache."""
+    can = canonicalize_smiles_3d(smiles)
+    if not can:
+        return None
+    if prefer_precomputed:
+        pre = get_3d_library().lookup_by_smiles(can)
+        if pre is not None:
+            return pre
+    with _LIVE_CACHE_LOCK:
+        hit_b = _LIVE_STAGE_B_CACHE.get(can)
+        if hit_b is not None:
+            return dict(hit_b)
+        if stage == "stage_a":
+            hit_a = _LIVE_STAGE_A_CACHE.get((can, int(n_confs), bool(use_vina)))
+            if hit_a is not None:
+                return dict(hit_a)
+            # Also reuse higher-conformer Stage A cache with matching Vina setting
+            if n_confs < 84:
+                hit_a84 = _LIVE_STAGE_A_CACHE.get((can, 84, bool(use_vina)))
+                if hit_a84 is not None:
+                    return dict(hit_a84)
+    return None
+
+
+def store_live_3d_cache(result: dict[str, Any], n_confs: int = 84, use_vina: bool = False) -> None:
+    smi = result.get("smiles")
+    can = canonicalize_smiles_3d(smi) if smi else None
+    if not can:
+        return
+    with _LIVE_CACHE_LOCK:
+        if result.get("stage_b") is not None and result.get("explicit_water") is not None:
+            _LIVE_STAGE_B_CACHE[can] = result
+            if len(_LIVE_STAGE_B_CACHE) > _MAX_LIVE_STAGE_B:
+                _LIVE_STAGE_B_CACHE.pop(next(iter(_LIVE_STAGE_B_CACHE)))
+        else:
+            key = (can, int(n_confs), bool(use_vina))
+            _LIVE_STAGE_A_CACHE[key] = result
+            if len(_LIVE_STAGE_A_CACHE) > _MAX_LIVE_STAGE_A:
+                _LIVE_STAGE_A_CACHE.pop(next(iter(_LIVE_STAGE_A_CACHE)))
+
+
+def _looks_like_smiles(token: str) -> bool:
+    t = token.strip()
+    if not t or " " in t:
+        return False
+    # Presence of explicit SMILES syntax tokens that never appear in standard peptide shorthand
+    if any(ch in t for ch in ("=", "#", "@", "\\", "/")) or ("(" in t and ")" in t and "C" in t):
+        return Chem.MolFromSmiles(t) is not None
+    if re.search(r"[cnops]\d|[CNOPS]\d", t):
+        return Chem.MolFromSmiles(t) is not None
+    return False
+
+
+def _parse_single_3d_entry(
+    raw_seq: str,
+    raw_smi: str,
+    query_id: str,
+    gamma_sites: Any = None,
+    d_sites: Any = None,
+) -> tuple[str, str, str]:
+    """Return (canonical_isomeric_smiles, compact_label, input_display)."""
+    from core.peptide_parser import parse_peptide, parse_smiles_input
+
+    smi_str = (raw_smi or "").strip()
+    seq_str = (raw_seq or "").strip()
+
+    if smi_str:
+        parsed, _ = parse_smiles_input(smi_str, label=query_id or None)
+        return parsed.isomeric_smiles, (seq_str or query_id or parsed.compact_label), smi_str
+
+    if not seq_str:
+        raise ValueError("Empty peptide sequence and SMILES.")
+
+    # Auto-detect raw SMILES pasted into sequence text
+    if _looks_like_smiles(seq_str):
+        parsed, _ = parse_smiles_input(seq_str, label=query_id or None)
+        return parsed.isomeric_smiles, (query_id or parsed.compact_label), seq_str
+
+    try:
+        parsed, _ = parse_peptide(seq_str, gamma_sites=gamma_sites, d_sites=d_sites)
+        return parsed.isomeric_smiles, parsed.compact_label, seq_str
+    except ValueError as seq_err:
+        # Final fallback: try parsing as SMILES in case user pasted simple linear SMILES like NCC(=O)O
+        if Chem.MolFromSmiles(seq_str) is not None:
+            parsed, _ = parse_smiles_input(seq_str, label=query_id or None)
+            return parsed.isomeric_smiles, (query_id or parsed.compact_label), seq_str
+        raise seq_err
+
+
+def parse_3d_batch_inputs(
+    text: str = "",
+    filename: str | None = None,
+    file_bytes: bytes | None = None,
+    structured_items: list[dict[str, Any]] | None = None,
+    max_items: int = MAX_3D_BATCH,
+) -> dict[str, Any]:
+    """Parse multi-line text, uploaded CSV/XLSX/TXT/FASTA, and/or structured items with canonical SMILES dedup."""
+    from core.batch_io import parse_batch_bytes
+
+    raw_records: list[dict[str, Any]] = []
+
+    # 1. Structured items (e.g. transferred directly from Page 1 Dual-Track Batch)
+    for idx, it in enumerate(structured_items or [], start=1):
+        raw_records.append({
+            "row": idx,
+            "query_id": str(it.get("query_id") or it.get("label") or f"P{idx}").strip(),
+            "sequence": str(it.get("sequence") or it.get("label") or "").strip(),
+            "smiles": str(it.get("smiles") or "").strip(),
+            "gamma_sites": it.get("gamma_sites"),
+            "d_sites": it.get("d_sites"),
+        })
+
+    # 2. Uploaded file (reuses Page 1 parser: CSV/TSV/XLSX/TXT/FASTA)
+    if file_bytes and filename:
+        file_rows = parse_batch_bytes(filename, file_bytes)
+        for r in file_rows:
+            raw_records.append({
+                "row": r.get("row", len(raw_records) + 1),
+                "query_id": str(r.get("query_id") or f"F{len(raw_records) + 1}").strip(),
+                "sequence": str(r.get("sequence") or "").strip(),
+                "smiles": str(r.get("smiles") or "").strip(),
+                "gamma_sites": r.get("gamma_sites"),
+                "d_sites": r.get("d_sites"),
+            })
+
+    # 3. Multi-line text input (supports `seq`, `smiles`, `ID, seq/smiles`, or `ID\tseq/smiles`)
+    if text and text.strip():
+        lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        for line_no, raw_ln in enumerate(lines, start=1):
+            ln = raw_ln.strip()
+            if not ln or ln.startswith("#"):
+                continue
+            # Skip obvious header lines like "id,sequence" or "sequence,smiles"
+            if line_no == 1 and re.match(r"^(id|name|sample_id|sequence|seq|peptide|smiles|编号|序列)[\t,;]", ln.lower()):
+                continue
+            qid = f"Q{len(raw_records) + 1}"
+            seq_tok = ln
+            smi_tok = ""
+            if "\t" in ln:
+                parts = [p.strip() for p in ln.split("\t") if p.strip()]
+                if len(parts) >= 2:
+                    qid, seq_tok = parts[0], parts[1]
+            elif "," in ln:
+                # Only split on first comma when the line is NOT itself a SMILES (SMILES never has commas!)
+                parts = [p.strip() for p in ln.split(",", 1)]
+                if len(parts) == 2 and parts[0] and parts[1]:
+                    qid, seq_tok = parts[0], parts[1]
+            raw_records.append({
+                "row": len(raw_records) + 1,
+                "query_id": qid,
+                "sequence": seq_tok,
+                "smiles": smi_tok,
+                "gamma_sites": None,
+                "d_sites": None,
+            })
+
+    if not raw_records:
+        raise ValueError("未检测到有效输入，请粘贴多行序列/SMILES 或上传批量文件。")
+
+    unique_items: list[dict[str, Any]] = []
+    parse_errors: list[dict[str, Any]] = []
+    seen_smiles: dict[str, str] = {}
+    n_duplicates = 0
+
+    for rec in raw_records:
+        try:
+            can_smi, label, disp = _parse_single_3d_entry(
+                rec["sequence"], rec["smiles"], rec["query_id"], rec.get("gamma_sites"), rec.get("d_sites")
+            )
+            if can_smi in seen_smiles:
+                n_duplicates += 1
+                continue
+            seen_smiles[can_smi] = label
+            unique_items.append({
+                "index": len(unique_items),
+                "query_id": rec["query_id"],
+                "label": label,
+                "input_raw": disp,
+                "smiles": can_smi,
+            })
+        except Exception as exc:
+            parse_errors.append({
+                "row": rec["row"],
+                "query_id": rec["query_id"],
+                "input_raw": rec["sequence"] or rec["smiles"],
+                "error": str(exc),
+            })
+
+    if not unique_items:
+        sample_err = parse_errors[0]["error"] if parse_errors else "无效输入"
+        raise ValueError(f"所有输入均解析失败（共 {len(parse_errors)} 条错误，首条：{sample_err}）。")
+
+    if len(unique_items) > max_items:
+        raise ValueError(
+            f"去重后共 {len(unique_items)} 条独立分子，超过单次 3D 批量上限 {max_items} 条。请缩减列表或先在「01 · 母肽双轨预测」筛出 Top-{max_items} 候选再送入。"
+        )
+
+    return {
+        "n_submitted": len(raw_records),
+        "n_unique": len(unique_items),
+        "n_duplicates_removed": n_duplicates,
+        "items": unique_items,
+        "parse_errors": parse_errors,
+    }
+
+
+def summarize_3d_batch_item(
+    item_meta: dict[str, Any],
+    result: dict[str, Any] | None,
+    status: str,
+    error: str | None = None,
+) -> dict[str, Any]:
+    """Build lightweight row summary for streaming poll responses (no heavy PDB/water blobs)."""
+    base = {
+        "index": item_meta["index"],
+        "query_id": item_meta["query_id"],
+        "label": item_meta["label"],
+        "input_raw": item_meta["input_raw"],
+        "smiles": item_meta["smiles"],
+        "status": status,  # queued | running_a | done_a | queued_b | running_b | done_b | error | cancelled
+        "error": error,
+        "source": None,
+        "anchor_found": None,
+        "verdict_code": None,
+        "n_green": 0,
+        "n_amber": 0,
+        "n_red": 0,
+        "has_stage_b": False,
+        "has_explicit_water": False,
+        "anc_cb_cos": None,
+        "anc_strain_kcal": None,
+        "ens_local_vina": None,
+        "md_pocket_rmsd_A": None,
+        "md_nt_rmsd_final": None,
+        "md_pocket_waters_35A": None,
+        "dG_MMGBSA_kcal": None,
+        "dG_MMGBSA_plus_strain": None,
+        "elapsed_s": None,
+    }
+    if not result:
+        return base
+
+    v = result.get("verdict") or {}
+    sa = result.get("stage_a") or {}
+    sb = result.get("stage_b") or None
+    ew = result.get("explicit_water")
+    base.update({
+        "label": result.get("label") or base["label"],
+        "source": result.get("source"),
+        "anchor_found": bool(result.get("anchor_found")),
+        "verdict_code": v.get("verdict_code"),
+        "n_green": int(v.get("n_green", 0)),
+        "n_amber": int(v.get("n_amber", 0)),
+        "n_red": int(v.get("n_red", 0)),
+        "has_stage_b": sb is not None,
+        "has_explicit_water": bool(ew and ew.get("frames")),
+        "anc_cb_cos": sa.get("ens_cb_cos"),
+        "anc_strain_kcal": sa.get("ens_strain_kcal"),
+        "ens_local_vina": sa.get("ens_local_vina"),
+        "md_pocket_rmsd_A": sb.get("md_pocket_rmsd_A") if sb else None,
+        "md_nt_rmsd_final": sb.get("md_nt_rmsd_final") if sb else None,
+        "md_pocket_waters_35A": sb.get("md_pocket_waters_35A") if sb else None,
+        "dG_MMGBSA_kcal": sb.get("dG_MMGBSA_kcal") if sb else None,
+        "dG_MMGBSA_plus_strain": sb.get("dG_MMGBSA_plus_strain") if sb else None,
+        "elapsed_s": result.get("elapsed_s"),
+    })
+    return base
+
+
+_BATCH_3D_EXPORT_COLS = [
+    ("query_id", "Query ID"),
+    ("label", "Peptide / Label"),
+    ("smiles", "Isomeric SMILES"),
+    ("status", "Status"),
+    ("source", "Compute Source"),
+    ("verdict_code", "4-Light Verdict"),
+    ("anc_cb_cos", "Cbeta Cos (>=0.95)"),
+    ("anc_strain_kcal", "Anchored Strain (<=18 kcal/mol)"),
+    ("ens_local_vina", "Anchored Vina (kcal/mol)"),
+    ("md_pocket_rmsd_A", "MD Pocket RMSD (<=1.08 A)"),
+    ("md_nt_rmsd_final", "MD Final ntRMSD (<=1.00 A)"),
+    ("md_pocket_waters_35A", "MD Pocket H2O (3.5 A)"),
+    ("dG_MMGBSA_kcal", "MM-GBSA dG (kcal/mol)"),
+    ("dG_MMGBSA_plus_strain", "MM-GBSA + Strain (kcal/mol)"),
+    ("elapsed_s", "Elapsed (s)"),
+    ("error", "Error"),
+]
+
+
+def export_3d_batch_csv(items: list[dict[str, Any]]) -> bytes:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([hdr for _, hdr in _BATCH_3D_EXPORT_COLS])
+    for it in items:
+        writer.writerow(["" if it.get(k) is None else it.get(k) for k, _ in _BATCH_3D_EXPORT_COLS])
+    return buf.getvalue().encode("utf-8-sig")
+
+
+def export_3d_batch_xlsx(items: list[dict[str, Any]]) -> bytes:
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "KokumiLei_3D_Filter"
+
+    header_fill = PatternFill("solid", fgColor="16324F")
+    header_font = Font(color="FFFFFF", bold=True, size=10)
+    verdict_fills = {
+        "pass_all_4": PatternFill("solid", fgColor="DCFCE7"),
+        "pass_stage_a": PatternFill("solid", fgColor="E0F2FE"),
+        "borderline_stress": PatternFill("solid", fgColor="FEF3C7"),
+        "non_gamma_caution": PatternFill("solid", fgColor="FFEDD5"),
+        "cliff_alert": PatternFill("solid", fgColor="FEE2E2"),
+        "anchor_blocked": PatternFill("solid", fgColor="FEE2E2"),
+    }
+
+    ws.append([hdr for _, hdr in _BATCH_3D_EXPORT_COLS])
+    for ci in range(1, len(_BATCH_3D_EXPORT_COLS) + 1):
+        c = ws.cell(row=1, column=ci)
+        c.fill = header_fill
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center", vertical="center")
+
+    for ri, it in enumerate(items, start=2):
+        ws.append([it.get(k) for k, _ in _BATCH_3D_EXPORT_COLS])
+        fill = verdict_fills.get(it.get("verdict_code") or "")
+        if fill is not None:
+            ws.cell(row=ri, column=6).fill = fill
+
+    ws.freeze_panes = "A2"
+    widths = [12, 22, 34, 12, 22, 20, 16, 22, 18, 20, 20, 18, 18, 20, 12, 24]
+    for ci, w in enumerate(widths, start=1):
+        col_letter = openpyxl.utils.get_column_letter(ci)
+        ws.column_dimensions[col_letter].width = w
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

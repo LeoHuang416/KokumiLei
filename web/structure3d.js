@@ -39,6 +39,15 @@
     lastViewKind: null, // "pocket" | "box"
     lastMoleculeKey: null,
     lastChartsMeta: { top: null, bot: null },
+    // Streaming 3D Batch Funnel state
+    batchFile: null,
+    batchId: null,
+    batchData: null,
+    batchPollTimer: null,
+    batchFilter: "ALL",
+    batchSelectedSet: new Set(),
+    batchActiveIdx: null,
+    batchAutoLoadedFirst: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -179,6 +188,9 @@
 
     const vinaRow = $("s3dVinaRow");
     if (vinaRow) vinaRow.classList.toggle("hidden", !c.vina_local);
+    const batchVinaRow = $("s3dBatchVinaRow");
+    if (batchVinaRow) batchVinaRow.classList.toggle("hidden", !c.vina_local);
+    updateBatchStageBButton();
   }
 
   function updateStageRadioVisuals() {
@@ -187,13 +199,40 @@
     $("s3dOptB").classList.toggle("is-selected", val === "stage_b_md");
   }
 
+  function updateBatchSpeedVisuals() {
+    const val = document.querySelector('input[name="s3dBatchConfs"]:checked')?.value || "48";
+    $("s3dSpeedFastOpt")?.classList.toggle("is-selected", val === "48");
+    $("s3dSpeedStdOpt")?.classList.toggle("is-selected", val === "84");
+  }
+
+  function updateBatchLineCounter() {
+    const txt = ($("s3dBatchText")?.value || "").replace(/\r\n/g, "\n");
+    const lines = txt.split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#"));
+    const n = lines.length;
+    const pill = $("s3dBatchLineCount");
+    if (pill) {
+      pill.textContent = `${n} / 100`;
+      pill.classList.toggle("is-over", n > 100);
+    }
+  }
+
   function switchS3dInputMode(mode) {
     s3d.inputMode = mode;
     $("s3dModeSeqBtn").classList.toggle("active", mode === "sequence");
     $("s3dModeSmiBtn").classList.toggle("active", mode === "smiles");
+    $("s3dModeBatchBtn")?.classList.toggle("active", mode === "batch");
     $("s3dSeqPanel").classList.toggle("hidden", mode !== "sequence");
     $("s3dSmiPanel").classList.toggle("hidden", mode !== "smiles");
+    $("s3dBatchPanel")?.classList.toggle("hidden", mode !== "batch");
+    $("s3dSingleControls")?.classList.toggle("hidden", mode === "batch");
     $("s3dErrorBox").classList.add("hidden");
+    const btnTxt = $("btnRun3dText");
+    if (btnTxt) {
+      const zh = isZh();
+      btnTxt.textContent = mode === "batch"
+        ? (zh ? "开始批量 Stage A 初筛" : "Run Batch Stage A Filter")
+        : (zh ? "运行 3D 物理滤网" : "Run 3D Physical Filter");
+    }
   }
 
   async function init3DPage() {
@@ -243,6 +282,7 @@
       const data = await resp.json();
       s3d.currentJobId = null;
       s3d.currentCliffTag = cliffTag;
+      s3d.batchActiveIdx = null;
       s3d.currentResult = data.result;
       if (data.result.sample_id) {
         switchS3dInputMode("sequence");
@@ -1676,6 +1716,10 @@
   }
 
   function downloadCurrentStructure(fmt) {
+    if (s3d.batchId && s3d.batchActiveIdx !== null && !s3d.currentJobId && !s3d.currentCliffTag) {
+      window.location.href = `/api/3d/batch/jobs/${encodeURIComponent(s3d.batchId)}/item/${s3d.batchActiveIdx}/download?fmt=${fmt}`;
+      return;
+    }
     if (s3d.currentJobId) {
       window.location.href = `/api/3d/jobs/${encodeURIComponent(s3d.currentJobId)}/download?fmt=${fmt}`;
       return;
@@ -1699,12 +1743,455 @@
     URL.revokeObjectURL(url);
   }
 
+  // ==================== STREAMING 3D BATCH FUNNEL (STAGE A -> OPTIONAL TOP-K STAGE B) ====================
+
+  const SAMPLE_BATCH_3D_TEXT = [
+    "γ-EVG",
+    "γ-EVC",
+    "γ-EAG",
+    "γ-EVW",
+    "γ-EVY",
+    "g-E-dV-G",
+    "a-EV",
+    "γ-EVL",
+  ].join("\n");
+
+  function fmtEta(sec) {
+    const s = Math.max(0, Math.round(Number(sec || 0)));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}m ${rem}s`;
+  }
+
+  function setBatchFile(file) {
+    s3d.batchFile = file || null;
+    const row = $("s3dBatchFileRow");
+    const nameEl = $("s3dBatchFileName");
+    if (!row || !nameEl) return;
+    if (s3d.batchFile) {
+      nameEl.textContent = s3d.batchFile.name;
+      row.classList.remove("hidden");
+    } else {
+      nameEl.textContent = "";
+      row.classList.add("hidden");
+      if ($("s3dBatchFileInput")) $("s3dBatchFileInput").value = "";
+    }
+  }
+
+  function updateBatchStageBButton() {
+    const btn = $("btn3dBatchRunStageB");
+    if (!btn) return;
+    const zh = isZh();
+    const bd = s3d.batchData;
+    const gpuReady = Boolean(s3d.caps?.stage_b_gpu_md);
+    const aRunning = bd?.status === "running";
+    const bRunning = bd?.stage_b_queue?.status === "running";
+
+    // Keep only eligible checked indices (done_a & anchor_found & no explicit water yet)
+    const eligible = [];
+    if (bd && Array.isArray(bd.items)) {
+      s3d.batchSelectedSet.forEach((idx) => {
+        const it = bd.items[idx];
+        if (it && it.status === "done_a" && it.anchor_found && !it.has_explicit_water) {
+          eligible.push(idx);
+        }
+      });
+    }
+    const nSel = eligible.length;
+    btn.textContent = zh ? `💧 Stage B 显式水 MD (${nSel})` : `💧 Stage B MD (${nSel})`;
+    btn.disabled = nSel === 0 || aRunning || bRunning || !gpuReady;
+    if (!gpuReady) {
+      btn.title = zh ? "当前为无 GPU 环境，无法实时运行 Stage B 显式水 MD" : "Local GPU required for live Stage B MD";
+    } else {
+      btn.title = zh ? "对勾选项排队运行 Stage B GPU 显式水 MD（约 75s/肽）" : "Queue checked Stage A leads for GPU explicit-water MD (~75s/peptide)";
+    }
+  }
+
+  async function submit3DBatchJob(structuredItemsOverride = null) {
+    stopPlayback();
+    clearInterval(s3d.batchPollTimer);
+    $("s3dErrorBox").classList.add("hidden");
+
+    const text = ($("s3dBatchText")?.value || "").trim();
+    const nConfs = parseInt(document.querySelector('input[name="s3dBatchConfs"]:checked')?.value || "48", 10);
+    const useVina = Boolean($("s3dBatchUseVina")?.checked && s3d.caps?.vina_local);
+    const preferCache = Boolean($("s3dBatchPreferCache")?.checked ?? true);
+
+    if (!structuredItemsOverride && !text && !s3d.batchFile) {
+      $("s3dErrorBox").textContent = isZh()
+        ? "请先在批量文本框粘贴肽序列/SMILES，或上传 .csv/.xlsx/.txt/.fasta 文件。"
+        : "Please paste sequences/SMILES or upload a batch file first.";
+      $("s3dErrorBox").classList.remove("hidden");
+      return;
+    }
+
+    const btn = $("btnRun3d");
+    btn.disabled = true;
+
+    try {
+      let resp;
+      if (s3d.batchFile && !structuredItemsOverride) {
+        const fd = new FormData();
+        fd.append("file", s3d.batchFile);
+        fd.append("text", text);
+        fd.append("n_confs", String(nConfs));
+        fd.append("use_vina", useVina ? "true" : "false");
+        fd.append("prefer_precomputed", preferCache ? "true" : "false");
+        resp = await fetch("/api/3d/batch/upload", { method: "POST", body: fd });
+      } else {
+        const body = structuredItemsOverride
+          ? { items: structuredItemsOverride, n_confs: nConfs, use_vina: useVina, prefer_precomputed: preferCache }
+          : { text, n_confs: nConfs, use_vina: useVina, prefer_precomputed: preferCache };
+        resp = await fetch("/api/3d/batch/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      }
+
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.detail || "Failed to start 3D batch job.");
+      }
+
+      s3d.batchId = data.batch_id;
+      s3d.batchFilter = "ALL";
+      s3d.batchSelectedSet = new Set();
+      s3d.batchActiveIdx = null;
+      s3d.batchAutoLoadedFirst = false;
+
+      $("s3dBatchCard").classList.remove("hidden");
+      await pollBatchOnce(data.batch_id);
+      s3d.batchPollTimer = setInterval(() => pollBatchOnce(data.batch_id), 650);
+    } catch (err) {
+      btn.disabled = false;
+      $("s3dErrorBox").textContent = String(err.message || err);
+      $("s3dErrorBox").classList.remove("hidden");
+    }
+  }
+
+  async function pollBatchOnce(batchId) {
+    try {
+      const resp = await fetch(`/api/3d/batch/jobs/${encodeURIComponent(batchId)}`);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "Batch polling failed.");
+
+      const prevItems = s3d.batchData?.items || [];
+      s3d.batchData = data;
+      renderBatchCard();
+
+      // Auto-load the first completed item into the 3D viewer once so users see live visual feedback immediately
+      if (!s3d.batchAutoLoadedFirst) {
+        const firstDone = (data.items || []).find((it) => it.status === "done_a" || it.status === "done_b");
+        if (firstDone) {
+          s3d.batchAutoLoadedFirst = true;
+          loadBatchItemDetail(firstDone.index);
+        }
+      } else if (s3d.batchActiveIdx !== null) {
+        // If the currently inspected row just upgraded from Stage A -> Stage B explicit-water MD, auto-refresh viewer!
+        const prevRow = prevItems[s3d.batchActiveIdx];
+        const curRow = data.items?.[s3d.batchActiveIdx];
+        if (prevRow && curRow && prevRow.status !== "done_b" && curRow.status === "done_b") {
+          loadBatchItemDetail(s3d.batchActiveIdx);
+        }
+      }
+
+      const aRunning = data.status === "running";
+      const bRunning = data.stage_b_queue?.status === "running";
+      if (!aRunning && !bRunning) {
+        clearInterval(s3d.batchPollTimer);
+        s3d.batchPollTimer = null;
+        $("btnRun3d").disabled = false;
+      }
+    } catch (err) {
+      clearInterval(s3d.batchPollTimer);
+      s3d.batchPollTimer = null;
+      $("btnRun3d").disabled = false;
+      $("s3dErrorBox").textContent = String(err.message || err);
+      $("s3dErrorBox").classList.remove("hidden");
+    }
+  }
+
+  async function loadBatchItemDetail(idx) {
+    if (!s3d.batchId) return;
+    try {
+      const resp = await fetch(`/api/3d/batch/jobs/${encodeURIComponent(s3d.batchId)}/item/${idx}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      stopPlayback();
+      s3d.currentJobId = null;
+      s3d.currentCliffTag = null;
+      s3d.batchActiveIdx = idx;
+      s3d.currentResult = data.result;
+      render3DResult(data.result);
+      renderBatchCard();
+    } catch (err) {
+      console.error("Failed to load 3D batch item:", err);
+    }
+  }
+
+  async function cancelActiveBatch() {
+    if (!s3d.batchId) return;
+    try {
+      await fetch(`/api/3d/batch/jobs/${encodeURIComponent(s3d.batchId)}/cancel`, { method: "POST" });
+      await pollBatchOnce(s3d.batchId);
+    } catch (err) {
+      console.error("Cancel batch error:", err);
+    }
+  }
+
+  async function submitBatchStageBFunnel() {
+    if (!s3d.batchId || !s3d.batchData) return;
+    const indices = [];
+    s3d.batchSelectedSet.forEach((idx) => {
+      const it = s3d.batchData.items[idx];
+      if (it && it.status === "done_a" && it.anchor_found && !it.has_explicit_water) {
+        indices.push(idx);
+      }
+    });
+    if (!indices.length) return;
+    $("s3dErrorBox").classList.add("hidden");
+    try {
+      const resp = await fetch(`/api/3d/batch/jobs/${encodeURIComponent(s3d.batchId)}/stage-b`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_indices: indices }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "Failed to queue Stage B MD.");
+      s3d.batchSelectedSet.clear();
+      clearInterval(s3d.batchPollTimer);
+      await pollBatchOnce(s3d.batchId);
+      s3d.batchPollTimer = setInterval(() => pollBatchOnce(s3d.batchId), 1100);
+    } catch (err) {
+      $("s3dErrorBox").textContent = String(err.message || err);
+      $("s3dErrorBox").classList.remove("hidden");
+    }
+  }
+
+  function renderBatchCard() {
+    const bd = s3d.batchData;
+    const card = $("s3dBatchCard");
+    if (!bd || !card) return;
+    const zh = isZh();
+    card.classList.remove("hidden");
+
+    const aRunning = bd.status === "running";
+    const sbq = bd.stage_b_queue || {};
+    const bRunning = sbq.status === "running";
+
+    // Header badges & summary
+    const dedupStr = bd.n_duplicates_removed > 0 ? (zh ? ` · 去重 ${bd.n_duplicates_removed}` : ` · dedup ${bd.n_duplicates_removed}`) : "";
+    const cacheStr = bd.n_cached > 0 ? (zh ? ` · 缓存秒载 ${bd.n_cached}` : ` · cached ${bd.n_cached}`) : "";
+    $("s3dBatchMetaBadge").textContent = `${bd.n_done}/${bd.n_total}${cacheStr}${dedupStr}`;
+    $("s3dBatchSubStatus").textContent = zh
+      ? `点击已完成行立即在下方查看 3D 复合物与四灯；勾选通过 Stage A 初筛的候选后可一键排队跑 Stage B 显式水 MD。`
+      : `Click any finished row to inspect its 3D complex below; check Stage A leads to queue GPU Stage B explicit-water MD.`;
+
+    $("btn3dBatchStop").classList.toggle("hidden", !aRunning && !bRunning);
+    updateBatchStageBButton();
+
+    // Live Progress Strip (Stage A or Stage B queue)
+    const progWrap = $("s3dBatchProgBarWrap");
+    if (aRunning) {
+      progWrap.classList.remove("hidden");
+      const pct = Math.round((bd.n_done / Math.max(1, bd.n_total)) * 100);
+      $("s3dBatchProgLabel").textContent = zh
+        ? `Stage A 批量初筛 (${bd.n_confs} 构象${bd.use_vina ? " + Vina" : ""}) · 正在计算：${bd.current_label || "..."}`
+        : `Stage A Batch (${bd.n_confs} confs${bd.use_vina ? " + Vina" : ""}) · Computing: ${bd.current_label || "..."}`;
+      $("s3dBatchProgEta").textContent = `${pct}% · ${zh ? "预计剩余" : "ETA"} ~${fmtEta(bd.eta_s)}`;
+      $("s3dBatchProgFill").style.width = `${pct}%`;
+    } else if (bRunning) {
+      progWrap.classList.remove("hidden");
+      const overallPct = Math.round(((sbq.n_done + (sbq.item_pct || 0) / 100) / Math.max(1, sbq.n_total)) * 100);
+      $("s3dBatchProgLabel").textContent = sbq.item_message || (zh ? `Stage B GPU 显式水 MD 队列 (${sbq.n_done}/${sbq.n_total})` : `Stage B GPU MD Queue (${sbq.n_done}/${sbq.n_total})`);
+      $("s3dBatchProgEta").textContent = `${sbq.n_done}/${sbq.n_total} · ${zh ? "剩余" : "ETA"} ~${fmtEta(sbq.eta_s)}`;
+      $("s3dBatchProgFill").style.width = `${Math.min(100, overallPct)}%`;
+    } else {
+      progWrap.classList.add("hidden");
+    }
+
+    // Parse error strip
+    const errBox = $("s3dBatchParseErr");
+    if (bd.parse_errors && bd.parse_errors.length) {
+      errBox.classList.remove("hidden");
+      errBox.innerHTML = (zh ? `跳过 ${bd.parse_errors.length} 条解析失败输入：` : `Skipped ${bd.parse_errors.length} invalid rows: `)
+        + bd.parse_errors.slice(0, 5).map((e) => `Row ${e.row} (${esc(e.input_raw)}): ${esc(e.error)}`).join(" | ");
+    } else {
+      errBox.classList.add("hidden");
+    }
+
+    // Filter pills
+    const items = bd.items || [];
+    const cntBy = (vc) => items.filter((it) => it.verdict_code === vc).length;
+    const filterDefs = [
+      ["ALL", `${zh ? "全部" : "All"} (${items.length})`],
+      ["pass_all_4", `${zh ? "4/4 绿灯" : "4/4 Pass"} (${cntBy("pass_all_4")})`],
+      ["pass_stage_a", `${zh ? "Stage A 绿灯" : "Stage A Pass"} (${cntBy("pass_stage_a")})`],
+      ["borderline_stress", `${zh ? "边界黄灯" : "Borderline"} (${cntBy("borderline_stress")})`],
+      ["cliff_alert", `${zh ? "🔴 悬崖预警" : "🔴 Alert"} (${cntBy("cliff_alert")})`],
+      ["anchor_blocked", `${zh ? "⚠ N-端受阻" : "⚠ Blocked"} (${cntBy("anchor_blocked")})`],
+    ];
+    const fBar = $("s3dBatchFilters");
+    fBar.innerHTML = filterDefs.map(([k, lbl]) =>
+      `<button type="button" class="filter-pill${s3d.batchFilter === k ? " active" : ""}" data-bflt="${k}">${esc(lbl)}</button>`
+    ).join("");
+    fBar.querySelectorAll("button[data-bflt]").forEach((b) => {
+      b.addEventListener("click", () => {
+        s3d.batchFilter = b.getAttribute("data-bflt");
+        renderBatchCard();
+      });
+    });
+
+    // Table header & rows
+    $("s3dBatchHead").innerHTML = `<tr>
+      <th style="width:28px;"></th>
+      <th>${zh ? "编号" : "ID"}</th>
+      <th>${zh ? "肽 / 分子" : "Peptide"}</th>
+      <th>${zh ? "状态 / 来源" : "Status"}</th>
+      <th>Cβ cos</th>
+      <th>${zh ? "应变" : "Strain"}</th>
+      <th>${zh ? "口袋畸变" : "Pkt RMSD"}</th>
+      <th>${zh ? "末端漂移" : "ntRMSD"}</th>
+      <th>${zh ? "3.5Å 水" : "H₂O"}</th>
+      <th>${zh ? "四灯判定" : "Verdict"}</th>
+    </tr>`;
+
+    const verdictChip = (it) => {
+      const vc = it.verdict_code;
+      if (!vc) return `<span class="muted-text">—</span>`;
+      if (vc === "pass_all_4") return `<span class="status-chip chip-green">${zh ? "4/4 绿灯" : "4/4 Pass"}</span>`;
+      if (vc === "pass_stage_a") return `<span class="status-chip chip-blue">${zh ? "Stage A 绿" : "Stage A"}</span>`;
+      if (vc === "cliff_alert") return `<span class="status-chip chip-red">${zh ? `预警 (${it.n_red}红)` : `Alert (${it.n_red}R)`}</span>`;
+      if (vc === "anchor_blocked") return `<span class="status-chip chip-red">${zh ? "N-端受阻" : "Blocked"}</span>`;
+      if (vc === "non_gamma_caution") return `<span class="status-chip chip-amber">${zh ? "非γ提示" : "Non-γ"}</span>`;
+      return `<span class="status-chip chip-amber">${zh ? "边界" : "Border"}</span>`;
+    };
+
+    const statusBadge = (it) => {
+      const st = it.status;
+      if (st === "queued") return `<span class="status-chip chip-queued">${zh ? "排队中" : "Queued"}</span>`;
+      if (st === "running_a") return `<span class="status-chip chip-running">⟳ Stage A...</span>`;
+      if (st === "queued_b") return `<span class="status-chip chip-queued">💧 ${zh ? "待跑 MD" : "Queued MD"}</span>`;
+      if (st === "running_b") return `<span class="status-chip chip-running">💧 ${zh ? "GPU MD 中..." : "Running MD..."}</span>`;
+      if (st === "cancelled") return `<span class="status-chip chip-queued">${zh ? "已停止" : "Stopped"}</span>`;
+      if (st === "error") return `<span class="status-chip chip-red">${zh ? "失败" : "Error"}</span>`;
+      if (st === "done_b") {
+        const tag = it.source === "precomputed_p15_library" ? (zh ? "P1.5 缓存" : "P1.5 Cache") : "GPU MD";
+        return `<span class="water-cache-badge" style="margin-left:0;">💧 ${tag}</span>`;
+      }
+      return `<span class="muted-text mono" style="font-size:10.5px;">Stage A (${it.elapsed_s ?? 0}s)</span>`;
+    };
+
+    const filtered = items.filter((it) => s3d.batchFilter === "ALL" || it.verdict_code === s3d.batchFilter);
+    const body = $("s3dBatchBody");
+    body.innerHTML = filtered.map((it) => {
+      const done = it.status === "done_a" || it.status === "done_b";
+      const canSelectB = it.status === "done_a" && it.anchor_found && !it.has_explicit_water;
+      const checked = s3d.batchSelectedSet.has(it.index) ? " checked" : "";
+      const activeCls = s3d.batchActiveIdx === it.index ? " is-active-row" : "";
+      const rowCls = done ? `clickable-row${activeCls}` : "";
+      return `<tr class="${rowCls}" data-bidx="${it.index}">
+        <td>${canSelectB ? `<input type="checkbox" class="batch3d-chk" data-bchk="${it.index}"${checked} />` : (it.has_explicit_water ? `<span title="Explicit-water MD ready">💧</span>` : "")}</td>
+        <td class="mono">${esc(it.query_id)}</td>
+        <td class="mono"><strong>${esc(it.label)}</strong></td>
+        <td>${statusBadge(it)}</td>
+        <td class="mono">${it.anc_cb_cos != null ? Number(it.anc_cb_cos).toFixed(3) : "—"}</td>
+        <td class="mono">${it.anc_strain_kcal != null ? Number(it.anc_strain_kcal).toFixed(1) : "—"}</td>
+        <td class="mono">${it.md_pocket_rmsd_A != null ? Number(it.md_pocket_rmsd_A).toFixed(2) : "—"}</td>
+        <td class="mono">${it.md_nt_rmsd_final != null ? Number(it.md_nt_rmsd_final).toFixed(2) : "—"}</td>
+        <td class="mono">${it.md_pocket_waters_35A != null ? Number(it.md_pocket_waters_35A).toFixed(1) : "—"}</td>
+        <td>${verdictChip(it)}</td>
+      </tr>`;
+    }).join("");
+
+    body.querySelectorAll("input[data-bchk]").forEach((chk) => {
+      chk.addEventListener("click", (e) => e.stopPropagation());
+      chk.addEventListener("change", (e) => {
+        const idx = parseInt(chk.getAttribute("data-bchk"), 10);
+        if (e.target.checked) s3d.batchSelectedSet.add(idx);
+        else s3d.batchSelectedSet.delete(idx);
+        updateBatchStageBButton();
+      });
+    });
+
+    body.querySelectorAll("tr.clickable-row[data-bidx]").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        const idx = parseInt(tr.getAttribute("data-bidx"), 10);
+        if (!Number.isNaN(idx)) loadBatchItemDetail(idx);
+      });
+    });
+  }
+
   // ==================== EVENT WIRING ====================
 
   function wire3DEvents() {
     $("s3dModeSeqBtn").addEventListener("click", () => switchS3dInputMode("sequence"));
     $("s3dModeSmiBtn").addEventListener("click", () => switchS3dInputMode("smiles"));
+    $("s3dModeBatchBtn")?.addEventListener("click", () => switchS3dInputMode("batch"));
     document.querySelectorAll('input[name="s3dStage"]').forEach((r) => r.addEventListener("change", updateStageRadioVisuals));
+    document.querySelectorAll('input[name="s3dBatchConfs"]').forEach((r) => r.addEventListener("change", updateBatchSpeedVisuals));
+
+    // Batch text input & file upload controls
+    $("s3dBatchText")?.addEventListener("input", updateBatchLineCounter);
+    $("btn3dBatchExample")?.addEventListener("click", () => {
+      $("s3dBatchText").value = SAMPLE_BATCH_3D_TEXT;
+      updateBatchLineCounter();
+    });
+    $("btn3dBatchClear")?.addEventListener("click", () => {
+      $("s3dBatchText").value = "";
+      setBatchFile(null);
+      updateBatchLineCounter();
+    });
+    const dz = $("s3dBatchDropZone");
+    const fi = $("s3dBatchFileInput");
+    if (dz && fi) {
+      dz.addEventListener("click", (e) => {
+        if (e.target.id !== "btn3dBatchClearFile") fi.click();
+      });
+      fi.addEventListener("change", () => {
+        if (fi.files && fi.files[0]) setBatchFile(fi.files[0]);
+      });
+      dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+        if (e.dataTransfer?.files?.[0]) setBatchFile(e.dataTransfer.files[0]);
+      });
+    }
+    $("btn3dBatchClearFile")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setBatchFile(null);
+    });
+
+    // Batch funnel action bar buttons
+    $("btn3dBatchStop")?.addEventListener("click", cancelActiveBatch);
+    $("btn3dBatchSelectPass")?.addEventListener("click", () => {
+      const items = s3d.batchData?.items || [];
+      items.forEach((it) => {
+        if (it.status === "done_a" && it.anchor_found && !it.has_explicit_water &&
+            (it.verdict_code === "pass_stage_a" || it.verdict_code === "borderline_stress")) {
+          s3d.batchSelectedSet.add(it.index);
+        }
+      });
+      renderBatchCard();
+    });
+    $("btn3dBatchClearSel")?.addEventListener("click", () => {
+      s3d.batchSelectedSet.clear();
+      renderBatchCard();
+    });
+    $("btn3dBatchRunStageB")?.addEventListener("click", submitBatchStageBFunnel);
+    $("btn3dBatchExportXlsx")?.addEventListener("click", () => {
+      if (s3d.batchId) window.location.href = `/api/3d/batch/jobs/${encodeURIComponent(s3d.batchId)}/export?fmt=xlsx`;
+    });
+    $("btn3dBatchExportCsv")?.addEventListener("click", () => {
+      if (s3d.batchId) window.location.href = `/api/3d/batch/jobs/${encodeURIComponent(s3d.batchId)}/export?fmt=csv`;
+    });
+    $("btn3dBatchClose")?.addEventListener("click", () => {
+      $("s3dBatchCard")?.classList.add("hidden");
+    });
 
     document.querySelectorAll(".s3d-preset").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1719,7 +2206,10 @@
       });
     });
 
-    $("btnRun3d").addEventListener("click", () => submit3DJob());
+    $("btnRun3d").addEventListener("click", () => {
+      if (s3d.inputMode === "batch") submit3DBatchJob();
+      else submit3DJob();
+    });
 
     // Water mode segmented switcher
     document.querySelectorAll("#s3dWaterModeGroup .seg-btn").forEach((btn) => {
@@ -1861,10 +2351,24 @@
       if (!s3d.initialized) return;
       renderCapabilities();
       updatePlayButtonUI();
+      switchS3dInputMode(s3d.inputMode);
+      if (s3d.batchData) renderBatchCard();
       if (s3d.currentResult) render3DResult(s3d.currentResult);
       renderLibraryTable();
       const ph = $("s3dLibSearch");
       if (ph) ph.placeholder = isZh() ? "按编号、序列或悬崖类型筛选..." : "Filter by ID, sequence, or cliff family...";
+    },
+    receiveBatchFromPredict: async (items) => {
+      await init3DPage();
+      if (!Array.isArray(items) || !items.length) return;
+      switchS3dInputMode("batch");
+      setBatchFile(null);
+      $("s3dBatchText").value = items.map((it) => {
+        const tok = (it.label && it.sequence && !it.label.includes("Glc")) ? it.label : (it.smiles || it.sequence || "");
+        return it.query_id ? `${it.query_id},${tok}` : tok;
+      }).join("\n");
+      updateBatchLineCounter();
+      await submit3DBatchJob(items);
     },
     receiveFromPredict: async (pred) => {
       await init3DPage();

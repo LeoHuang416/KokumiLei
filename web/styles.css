@@ -1735,8 +1735,215 @@ body {
 
 .grid-3d .col-left .mode-btn {
   white-space: nowrap;
-  padding: 3px 7px;
+  padding: 3px 6px;
   font-size: 11px;
+}
+
+.batch3d-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.batch3d-mini-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.batch3d-textarea {
+  font-size: 11.5px;
+  line-height: 1.45;
+  padding: 7px 8px;
+}
+
+.batch3d-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.batch3d-count-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--navy-800);
+  background: var(--navy-50);
+  border: 1px solid #d5e2f0;
+  padding: 1px 6px;
+  border-radius: 99px;
+}
+
+.batch3d-count-pill.is-over {
+  background: var(--red-bg);
+  border-color: var(--red-border);
+  color: var(--red-text);
+}
+
+.batch3d-drop-zone {
+  margin-top: 8px;
+  padding: 9px 10px;
+}
+
+.batch3d-drop-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+
+.batch3d-file-row {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--navy-900);
+}
+
+.batch3d-file-clear {
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--text-sub);
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.batch3d-file-clear:hover {
+  color: var(--red-text);
+  border-color: var(--red-border);
+}
+
+.batch-speed-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.speed-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 6px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.speed-opt.is-selected {
+  border-color: var(--navy-900);
+  background: var(--navy-50);
+}
+
+.speed-opt strong {
+  display: block;
+  font-size: 11px;
+  color: var(--navy-900);
+}
+
+.speed-opt small {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.batch3d-funnel-tip {
+  margin-top: 9px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #075985;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+/* Streaming 3D Batch Funnel Card */
+.batch3d-card {
+  overflow: hidden;
+}
+
+.batch3d-card-head {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.batch3d-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.batch3d-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.batch3d-stop-btn {
+  background: var(--red-bg) !important;
+  border-color: var(--red-border) !important;
+  color: var(--red-text) !important;
+  font-weight: 700;
+}
+
+.batch3d-prog-strip {
+  padding: 8px 14px;
+  background: #f1f7fc;
+  border-bottom: 1px solid var(--border);
+}
+
+.batch3d-prog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--navy-900);
+  margin-bottom: 5px;
+}
+
+.batch3d-table td, .batch3d-table th {
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+
+.batch3d-chk {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: #0369a1;
+}
+
+.status-chip.chip-running {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
+.status-chip.chip-queued {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
 }
 
 .grid-3d .col-left .panel-body {
