@@ -47,7 +47,9 @@ def health():
         "service": "KokumiLei",
         "track_a_n": pred.track_a["n_train"],
         "track_b_pos": pred.track_b["n_pos"],
-        "track_b_unlabeled": pred.track_b["n_unlabeled"],
+        "track_b_unlabeled": pred.track_b.get("n_unlabeled", pred.track_b.get("n_unlabeled_alpha", 844)),
+        "track_b_gamma_decoys": pred.track_b.get("n_gamma_decoys", len(pred.u_ref_gamma)),
+        "track_b_model": pred.track_b.get("model_name", "PU_Deconfounded_DualStratum"),
     }
 
 

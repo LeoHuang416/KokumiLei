@@ -381,17 +381,17 @@ function renderScorecard(pred) {
   $("adMetricsText").textContent = `Tanimoto ${ta.ad_tanimoto.toFixed(2)}${s.residue_len !== null ? ` · ${s.residue_len} aa` : ""}`;
   $("adExplainText").textContent = adMeta.explain;
 
-  // 4. Track B Human Sensory PU Card (Decoupled Dual-Stratum B-γ / B-α)
+  // 4. Track B Human Sensory PU Card (Deconfounded Dual-Stratum B-γ / B-α)
   const isGammaB = tb.stratum === "gamma" || (tb.branch && tb.branch.includes("gamma"));
   const topPctVal = Math.max(0.1, tb.top_percent).toFixed(1);
   const pctVal = (tb.sensory_pct * 100).toFixed(1);
   const withinTopVal = Math.max(0.1, tb.within_stratum_top_percent ?? tb.top_percent).toFixed(1);
   const branchTag = isGammaB ? "B-γ" : "B-α";
   $("trackBTopPct").textContent = `Top ${topPctVal}%`;
-  $("trackBPctSub").textContent = (state.lang === "zh" ? `第 ${pctVal} 百分位` : `${pctVal}th percentile`) + ` · ${branchTag}`;
+  $("trackBPctSub").textContent = (state.lang === "zh" ? `同长第 ${pctVal} 百分位` : `L-matched ${pctVal}th pct`) + ` · ${branchTag}`;
   $("trackBBar").style.width = `${Math.max(2, Math.min(100, tb.sensory_pct * 100))}%`;
   $("trackBRawScore").textContent = tb.sensory_pu_score.toFixed(3);
-  $("trackBWithinPct").textContent = (isGammaB ? (state.lang === "zh" ? "γ池 " : "γ ") : (state.lang === "zh" ? "α池 " : "α ")) + `Top ${withinTopVal}%`;
+  $("trackBWithinPct").textContent = (isGammaB ? (state.lang === "zh" ? "γ全池 " : "γ pool ") : (state.lang === "zh" ? "α全池 " : "α pool ")) + `Top ${withinTopVal}%`;
   $("trackBAdSim").textContent = tb.ad_tanimoto.toFixed(2);
 
   const stBox = $("trackBStratumBox");
@@ -399,19 +399,23 @@ function renderScorecard(pred) {
     stBox.className = `stratum-box ${isGammaB ? "is-gamma" : "is-alpha"}`;
     const badgeEl = $("trackBBranchBadge");
     badgeEl.className = `branch-chip mono ${isGammaB ? "is-gamma" : "is-alpha"}`;
-    badgeEl.textContent = isGammaB ? "B-γ · phys_pos_59" : "B-α · physchem_23";
+    badgeEl.textContent = isGammaB ? "B-γ · pos_sidechain_32" : "B-α · intensive_28";
     const posN = tb.stratum_pos_n ?? (isGammaB ? 49 : 41);
-    const bgN = tb.stratum_bg_n ?? (isGammaB ? 91 : 844);
+    const bgN = tb.stratum_bg_n ?? (isGammaB ? 431 : 844);
+    const lmBgN = tb.length_matched_bg_n ?? bgN;
+    const qLen = tb.query_len_used ?? s.residue_len;
+    const lenNoteZh = qLen ? `L=${qLen} 同长参考池 ${lmBgN} 条` : `同长参考池 ${lmBgN} 条`;
+    const lenNoteEn = qLen ? `${lmBgN} L=${qLen} matched refs` : `${lmBgN} length-matched refs`;
     $("trackBStratumTitle").textContent = isGammaB
-      ? (state.lang === "zh" ? "自动识别为 γ-谷氨酰肽" : "Auto-routed: γ-Glutamyl Peptide")
-      : (state.lang === "zh" ? "自动识别为 α / 非 γ 肽" : "Auto-routed: α / Non-γ Peptide");
+      ? (state.lang === "zh" ? "自动识别为 γ-谷氨酰肽（去混淆 B-γ）" : "Auto-routed: γ-Glutamyl Peptide (Deconfounded B-γ)")
+      : (state.lang === "zh" ? "自动识别为 α / 非 γ 肽（去混淆 B-α）" : "Auto-routed: α / Non-γ Peptide (Deconfounded B-α)");
     $("trackBStratumExplain").textContent = isGammaB
       ? (state.lang === "zh"
-          ? `由 B-γ 专属模型独立评分（参照 ${posN} 条实测 γ-感官阳性）；同时展示全库分位与 ${bgN} 条 γ-肽同层内排名（γ-肽内部排雷请结合 Track A 与 3D 物理滤网）。`
-          : `Scored by specialist B-γ model (${posN} confirmed γ-sensory positives); shows both corpus-wide rank and within-${bgN} γ-peptide rank (combine with Track A & 3D filter for γ cliffs).`)
+          ? `由 B-γ 去混淆侧链模型评分（32 维纯侧链/手性特征，参照 ${posN} 条 γ-感官阳性与 ${bgN} 条未见天然 L-γ-Glu 诱饵，当前按 ${lenNoteZh} 校准；活性悬崖排雷请结合 Track A 与 3D 物理滤网）。`
+          : `Scored by deconfounded B-γ specialist (32-dim sidechain/chirality features; ${posN} γ-positives vs ${bgN} natural L-γ-Glu decoys, calibrated on ${lenNoteEn}; combine with Track A & 3D filter for cliffs).`)
       : (state.lang === "zh"
-          ? `由 B-α 专属模型独立评分（完全剥离 γ-肽主链混杂，仅在 ${posN} 条 α-感官阳性与 ${bgN} 条 α-背景肽中排序，零伪阴性实测 AUROC 0.759）。`
-          : `Scored by specialist B-α model completely decoupled from γ-peptides (${posN} α-positives vs ${bgN} α-background; zero-pseudo-negative AUROC 0.759).`);
+          ? `由 B-α 长度去混淆模型评分（28 维长度归一化理化/组成特征 + 长度分层 PU，剥离肽长混杂 ρ=+0.55→+0.05；参照 ${posN} 条 α-阳性与 ${bgN} 条 α-背景，当前按 ${lenNoteZh} 校准）。`
+          : `Scored by length-deconfounded B-α specialist (28-dim intensive features + length-stratified PU, length ρ reduced +0.55→+0.05; ${posN} α-positives vs ${bgN} α-background, calibrated on ${lenNoteEn}).`);
   }
 
   // 5. Technical Details Drawer
@@ -843,13 +847,17 @@ function renderMethodsPage() {
   ].map(([k, v]) => `<div class="metric-box"><span>${escapeHtml(k)}</span><strong>${escapeHtml(String(v))}</strong></div>`).join("");
 
   const b = m.track_b;
+  const alphaRhoStr =
+    b.alpha_length_rho !== undefined
+      ? `${b.alpha_length_rho >= 0 ? "+" : ""}${b.alpha_length_rho.toFixed(2)}`
+      : "--";
   $("methodsTrackBMetrics").innerHTML = [
-    ["LOSO AUROC", b.overall_auroc.toFixed(3)],
-    ["γ-Peptides", b.gamma_auroc.toFixed(3)],
-    ["Non-γ Peptides", b.non_gamma_auroc.toFixed(3)],
-    ["α TrueSens AUC", b.alpha_true_sensory_auroc ? b.alpha_true_sensory_auroc.toFixed(3) : "--"],
+    [isZh ? "去混淆 LOSO" : "Deconf. LOSO", b.overall_auroc.toFixed(3)],
+    [isZh ? "B-γ (L≥3 诱饵)" : "B-γ (L≥3 Decoy)", (b.gamma_l3plus_auroc ?? b.gamma_auroc).toFixed(3)],
+    [isZh ? "B-α (L≥4 同长)" : "B-α (L≥4 LM)", (b.alpha_l4plus_auroc ?? b.non_gamma_auroc).toFixed(3)],
+    [isZh ? "B-α 长度 ρ" : "B-α Length ρ", alphaRhoStr],
     ["EF@10%", `${b.ef_top10pct}×`],
-    [isZh ? "未见CaSR活性" : "Unseen CaSR+", `${b.orthogonal_casr_active_pct}%`],
+    [isZh ? "未见γ-CaSR+ L≥3" : "Unseen γ-CaSR+ L≥3", `${b.gamma_casr_active_l3_pct ?? b.orthogonal_casr_active_pct}%`],
   ].map(([k, v]) => `<div class="metric-box"><span>${escapeHtml(k)}</span><strong>${escapeHtml(String(v))}</strong></div>`).join("");
 
   const rules = isZh

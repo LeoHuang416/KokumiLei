@@ -21,7 +21,16 @@ import uvicorn  # noqa: E402
 from rdkit import Chem  # noqa: E402
 
 import app as web_app  # noqa: E402
-from core.features import PHYSCHEM_NAMES, POS_FEATURE_NAMES, extract_all_features, extract_features  # noqa: E402
+from core.features import (  # noqa: E402
+    INTENSIVE_FEATURE_NAMES,
+    PHYSCHEM_NAMES,
+    POS_FEATURE_NAMES,
+    POS_SIDECHAIN_NAMES,
+    extract_all_features,
+    extract_features,
+    intensive_features_from_arrays,
+    sidechain_pos_from_array,
+)
 from core.peptide_parser import parse_peptide  # noqa: E402
 from models.refit_models import refit_all  # noqa: E402
 
@@ -121,21 +130,34 @@ def test_refit_numerical_parity():
     new_q = joblib.load(ROOT / "models" / "casr_pec50_model.joblib")
     new_b = joblib.load(ROOT / "models" / "sensory_pu_model.joblib")
 
-    x_p, x_pos, x_f, _ = extract_all_features(orig_a["train_smiles"][:20])
+    assert new_b["model_name"] == "PU_Deconfounded_DualStratum"
+    assert len(POS_SIDECHAIN_NAMES) == 32 and len(INTENSIVE_FEATURE_NAMES) == 28
+
+    with (ROOT / "data" / "casr_clean.csv").open("r", encoding="utf-8-sig", newline="") as f:
+        sample_rows = list(csv.DictReader(f))[:20]
+    sample_smiles = [r["isomeric_smiles"] for r in sample_rows]
+    sample_res = [r["residues"] for r in sample_rows]
+
+    x_p, x_pos, x_f, _ = extract_all_features(sample_smiles)
     x_59 = np.hstack([x_p, x_pos])
     x_571 = np.hstack([x_p, x_pos, x_f])
+    x_pos_sc = sidechain_pos_from_array(x_pos)
+    x_int = intensive_features_from_arrays(x_p, x_pos, sample_res)
+
     da = float(np.max(np.abs(orig_a["model"].predict_proba(x_571)[:, 1] - new_a["model"].predict_proba(x_571)[:, 1])))
     dq = float(np.max(np.abs(orig_q["model"].predict(x_59) - new_q["model"].predict(x_59))))
     db_g = float(np.max(np.abs(
-        np.mean([e.predict_proba(x_59)[:, 1] for e in orig_b["gamma_estimators"]], axis=0)
-        - np.mean([e.predict_proba(x_59)[:, 1] for e in new_b["gamma_estimators"]], axis=0)
+        np.mean([e.predict_proba(x_pos_sc)[:, 1] for e in orig_b["gamma_estimators"]], axis=0)
+        - np.mean([e.predict_proba(x_pos_sc)[:, 1] for e in new_b["gamma_estimators"]], axis=0)
     )))
     db_a = float(np.max(np.abs(
-        np.mean([e.predict_proba(x_p)[:, 1] for e in orig_b["alpha_estimators"]], axis=0)
-        - np.mean([e.predict_proba(x_p)[:, 1] for e in new_b["alpha_estimators"]], axis=0)
+        np.mean([e.predict_proba(x_int)[:, 1] for e in orig_b["alpha_estimators"]], axis=0)
+        - np.mean([e.predict_proba(x_int)[:, 1] for e in new_b["alpha_estimators"]], axis=0)
     )))
     du_g = float(np.max(np.abs(orig_b["u_ref_gamma"] - new_b["u_ref_gamma"])))
     du_a = float(np.max(np.abs(orig_b["u_ref_alpha"] - new_b["u_ref_alpha"])))
+    assert np.array_equal(orig_b["u_ref_gamma_lens"], new_b["u_ref_gamma_lens"])
+    assert np.array_equal(orig_b["u_ref_alpha_lens"], new_b["u_ref_alpha_lens"])
     assert max(da, dq, db_g, db_a, du_g, du_a) < 1e-6, f"Refit drift: da={da}, dq={dq}, db_g={db_g}, db_a={db_a}, du_g={du_g}, du_a={du_a}"
     print(f"[PASS] Refit numerical parity: Track A={da:.8f}, pEC50={dq:.8f}, Track B-gamma={db_g:.8f}, Track B-alpha={db_a:.8f}")
 
@@ -178,7 +200,8 @@ def test_live_http_server():
         p = json.loads(body)["prediction"]
         assert p["tier"] == "Tier1_DualTrack_HighPriority", p["tier"]
         assert p["track_a"]["pred_pec50"] is not None and p["track_a"]["pred_pec50"] > 5.5, p["track_a"]
-        assert p["track_b"]["branch"] == "B_gamma_phys_pos_59", p["track_b"]
+        assert p["track_b"]["branch"] == "B_gamma_posSC32_matched", p["track_b"]
+        assert p["track_b"]["length_matched_bg_n"] == 250, p["track_b"]
         assert "<svg" in p["svg"]
 
         # Verify US7615244B2 curated positive (VNHT) & conditional negative (VQ)
@@ -186,7 +209,7 @@ def test_live_http_server():
         assert st == 200
         p_vnht = json.loads(body)["prediction"]
         assert p_vnht["tier"] == "Confirmed_Sensory_Positive", p_vnht["tier"]
-        assert p_vnht["track_b"]["branch"] == "B_alpha_physchem_23", p_vnht["track_b"]
+        assert p_vnht["track_b"]["branch"] == "B_alpha_intensive28_lenmatched", p_vnht["track_b"]
         assert "US7615244B2" in p_vnht["evidence"]["dois"], p_vnht["evidence"]
 
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "VQ", "include_svg": False})
@@ -205,19 +228,19 @@ def test_live_http_server():
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "g-E[tLeu]G", "include_svg": False})
         assert st == 200 and json.loads(body)["prediction"]["evidence"]["code"] == "casr_active_tested"
 
-        # Verify Decoupled B-alpha promotes SEEK into High Sensory PU (Top-15%), and LPGD triggers Borderline-AD CaSR Lead
-        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "SEEK", "include_svg": False})
-        assert st == 200
-        p_seek = json.loads(body)["prediction"]
-        assert p_seek["tier"] == "Tier2_SensoryPU_High_CheckCaSR", p_seek
-        assert p_seek["track_b"]["branch"] == "B_alpha_physchem_23" and p_seek["track_a"]["ad_light"] == "amber"
-        assert p_seek["track_a"]["pred_pec50"] is None  # Only displayed in green in-domain AD
-
+        # Verify Deconfounded B-alpha promotes LPGD into High Sensory PU (Top-15%), and SEEK triggers Borderline-AD CaSR Lead
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "LPGD", "include_svg": False})
         assert st == 200
         p_lpgd = json.loads(body)["prediction"]
-        assert p_lpgd["tier"] == "Tier2_BorderlineAD_CaSR_Lead", p_lpgd
-        assert p_lpgd["track_a"]["ad_light"] == "amber" and p_lpgd["track_a"]["pred_pec50"] is None
+        assert p_lpgd["tier"] == "Tier2_SensoryPU_High_CheckCaSR", p_lpgd
+        assert p_lpgd["track_b"]["branch"] == "B_alpha_intensive28_lenmatched" and p_lpgd["track_a"]["ad_light"] == "amber"
+        assert p_lpgd["track_a"]["pred_pec50"] is None  # Only displayed in green in-domain AD
+
+        st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "SEEK", "include_svg": False})
+        assert st == 200
+        p_seek = json.loads(body)["prediction"]
+        assert p_seek["tier"] == "Tier2_BorderlineAD_CaSR_Lead", p_seek
+        assert p_seek["track_a"]["ad_light"] == "amber" and p_seek["track_a"]["pred_pec50"] is None
 
         # Verify out-of-domain long peptide suppresses quantitative pEC50 (red AD)
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "EWVPVTK", "include_svg": False})
@@ -225,11 +248,11 @@ def test_live_http_server():
         p_long = json.loads(body)["prediction"]
         assert p_long["track_a"]["ad_light"] == "red" and p_long["track_a"]["pred_pec50"] is None
 
-        # Verify Track B α vs γ automatic separation, stratum-matched similarity, and within-γ calibration
+        # Verify Track B α vs γ automatic separation, stratum-matched similarity, and deconfounded γ calibration
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "EVG", "include_svg": False})
         assert st == 200
         p_aevg = json.loads(body)["prediction"]
-        assert p_aevg["track_b"]["stratum"] == "alpha" and p_aevg["track_b"]["branch"] == "B_alpha_physchem_23"
+        assert p_aevg["track_b"]["stratum"] == "alpha" and p_aevg["track_b"]["branch"] == "B_alpha_intensive28_lenmatched"
         assert p_aevg["track_b"]["ad_tanimoto"] < 0.65, f"α-EVG leaked γ-EVG similarity: {p_aevg['track_b']}"
         assert p_aevg["track_b"]["ad_tanimoto_all"] > 0.70  # confirms raw mixed similarity was higher before fix
 
@@ -238,14 +261,15 @@ def test_live_http_server():
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "sequence", "sequence": "γ-EVW", "include_svg": False})
         p_gevw = json.loads(body)["prediction"]
         assert p_gevg["track_b"]["stratum"] == "gamma" and p_gevw["track_b"]["stratum"] == "gamma"
-        assert p_gevg["track_b"]["within_stratum_pct"] > 0.70 and p_gevw["track_b"]["within_stratum_pct"] < 0.45, (p_gevg["track_b"], p_gevw["track_b"])
+        assert p_gevg["track_b"]["sensory_pu_score"] > 0.80 and p_gevw["track_b"]["sensory_pu_score"] < 0.35, (p_gevg["track_b"], p_gevw["track_b"])
+        assert p_gevg["track_b"]["sensory_pct"] > 0.95 and p_gevw["track_b"]["sensory_pct"] < 0.85, (p_gevg["track_b"], p_gevw["track_b"])
 
         # Verify glycopeptide SMILES prediction (N-Glc-γ-EVG)
         glyco = "CC(C)[C@H](NC(=O)CC[C@H](NC1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O)C(=O)O)C(=O)NCC(=O)O"
         st, body = _http_post_json(f"{base}/api/predict", {"mode": "smiles", "smiles": glyco, "label": "N-Glc-gEVG"})
         p_gly = json.loads(body)["prediction"]
         assert st == 200 and "<svg" in p_gly["svg"]
-        assert p_gly["track_b"]["stratum"] == "gamma" and p_gly["track_b"]["within_stratum_pct"] < 0.20
+        assert p_gly["track_b"]["stratum"] == "gamma" and p_gly["track_b"]["query_len_used"] == 3
 
         sample_bytes = (ROOT / "data" / "sample_batch.csv").read_bytes()
         st, body = _http_post_multipart(f"{base}/api/batch", "file", "sample_batch.csv", sample_bytes)

@@ -3,6 +3,7 @@
 Exact parity with dual_track/features.py:
   - 23 RDKit 2D physicochemical + SMARTS functional-group descriptors
   - 36 SMILES-native position-aware peptide backbone/sidechain descriptors (P1/P2/P3/C-term)
+  - Deconfounded Track B subsets: 32-dim sidechain/chirality (`pos_sidechain_32`) & 28-dim length-normalized (`intensive_28`)
   - 512-bit chiral Morgan fingerprints (radius=2, includeChirality=True)
   - Tanimoto applicability-domain proxy
 """
@@ -66,6 +67,26 @@ POS_FEATURE_NAMES = [
 ]
 
 PHYS_POS_NAMES = [*PHYSCHEM_NAMES, *POS_FEATURE_NAMES]
+
+# Deconfounded Track B feature subsets (length-invariant / scaffold-invariant)
+POS_SIDECHAIN_DROP = {"pos_chain_len", "pos_p1_is_gamma", "pos_p1_is_beta", "pos_p1_is_alpha"}
+POS_SIDECHAIN_IDX = [i for i, n in enumerate(POS_FEATURE_NAMES) if n not in POS_SIDECHAIN_DROP]
+POS_SIDECHAIN_NAMES = [POS_FEATURE_NAMES[i] for i in POS_SIDECHAIN_IDX]
+
+INTENSIVE_FEATURE_NAMES = [
+    "mw_per_res", "tpsa_per_heavy", "clogp_per_res", "mr_per_heavy",
+    "hbd_per_res", "hba_per_res", "rot_per_heavy", "fsp3",
+    "arom_per_res", "aliph_per_res", "asa_per_heavy", "bertz_per_heavy",
+    "carboxyl_per_res", "basic_per_res", "guan_per_res", "oh_per_res", "sulfur_per_res",
+    "comp_gravy", "comp_acid", "comp_basic", "comp_hydro", "comp_arom",
+    "comp_polar", "comp_pro", "comp_gly", "comp_glu", "comp_vil", "comp_net_chg",
+]
+
+_KD_SCALE = {
+    "I": 4.5, "V": 4.2, "L": 3.8, "F": 2.8, "C": 2.5, "M": 1.9, "A": 1.8,
+    "G": -0.4, "T": -0.7, "S": -0.8, "W": -0.9, "Y": -1.3, "P": -1.6,
+    "H": -3.2, "E": -3.5, "Q": -3.5, "D": -3.5, "N": -3.5, "K": -3.9, "R": -4.5,
+}
 
 
 def canonical_smiles(smiles: str) -> str:
@@ -443,6 +464,58 @@ def extract_all_features(smiles_list: list[str]):
         bad = [s for s, m in zip(smiles_list, mols) if m is None]
         raise ValueError(f"Invalid SMILES encountered: {bad[:3]}")
     return extract_all_features_from_mols(mols)
+
+
+def intensive_features_from_arrays(x_phys: np.ndarray, x_pos: np.ndarray, residues_list) -> np.ndarray:
+    """Compute 28-dim length-normalized intensive physchem + amino-acid composition descriptors."""
+    idx = {n: i for i, n in enumerate(PHYSCHEM_NAMES)}
+    pidx = {n: i for i, n in enumerate(POS_FEATURE_NAMES)}
+    heavy = np.maximum(x_phys[:, idx["heavy_atoms"]], 1.0)
+    clen = np.maximum(x_pos[:, pidx["pos_chain_len"]], 1.0)
+
+    rdkit_int = np.column_stack([
+        x_phys[:, idx["mol_wt"]] / clen,
+        x_phys[:, idx["tpsa"]] / heavy,
+        x_phys[:, idx["clogp"]] / clen,
+        x_phys[:, idx["mol_mr"]] / heavy,
+        x_phys[:, idx["hbd"]] / clen,
+        x_phys[:, idx["hba"]] / clen,
+        x_phys[:, idx["rot_bonds"]] / heavy,
+        x_phys[:, idx["fsp3"]],
+        x_phys[:, idx["arom_rings"]] / clen,
+        x_phys[:, idx["aliph_rings"]] / clen,
+        x_phys[:, idx["labute_asa"]] / heavy,
+        x_phys[:, idx["bertz_ct"]] / heavy,
+        x_phys[:, idx["carboxyl_groups"]] / clen,
+        x_phys[:, idx["basic_amines"]] / clen,
+        x_phys[:, idx["guanidinium"]] / clen,
+        x_phys[:, idx["hydroxyl_non_acid"]] / clen,
+        x_phys[:, idx["sulfur_atoms"]] / clen,
+    ])
+
+    comp_rows = []
+    for res in residues_list:
+        letters = [ch for ch in (res or "") if ch in _KD_SCALE]
+        n = max(len(letters), 1)
+        gravy = sum(_KD_SCALE[c] for c in letters) / n
+        f_acid = sum(c in "DE" for c in letters) / n
+        f_basic = sum(c in "KRH" for c in letters) / n
+        f_hydro = sum(c in "AILMFVW" for c in letters) / n
+        f_arom = sum(c in "FWY" for c in letters) / n
+        f_polar = sum(c in "STNQ" for c in letters) / n
+        f_pro = sum(c == "P" for c in letters) / n
+        f_gly = sum(c == "G" for c in letters) / n
+        f_glu = sum(c == "E" for c in letters) / n
+        f_vil = sum(c in "VIL" for c in letters) / n
+        net_chg = f_basic - f_acid
+        comp_rows.append([gravy, f_acid, f_basic, f_hydro, f_arom, f_polar, f_pro, f_gly, f_glu, f_vil, net_chg])
+    comp = np.asarray(comp_rows, dtype=np.float64)
+    return np.hstack([rdkit_int, comp])
+
+
+def sidechain_pos_from_array(x_pos: np.ndarray) -> np.ndarray:
+    """Return 32-dim sidechain/chirality position-aware features (without chain length or gamma flag)."""
+    return x_pos[:, POS_SIDECHAIN_IDX]
 
 
 def max_tanimoto(query_fps, ref_fps) -> np.ndarray:

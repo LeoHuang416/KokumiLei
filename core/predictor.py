@@ -16,11 +16,14 @@ from rdkit.Chem.Draw import rdMolDraw2D
 
 from core.features import (
     PHYSCHEM_NAMES,
+    POS_FEATURE_NAMES,
     SMARTS,
     canonical_smiles,
     extract_all_features,
     extract_all_features_from_mols,
+    intensive_features_from_arrays,
     max_tanimoto,
+    sidechain_pos_from_array,
 )
 from core.peptide_parser import ParsedStructure, parse_peptide, parse_smiles_input
 
@@ -121,6 +124,7 @@ class DualTrackPredictor:
         self.track_a_pec50 = self._load_optional_pec50()
         self.track_b = self._load_or_refit(MODELS_DIR / "sensory_pu_model.joblib", "b")
         self._gamma_idx = PHYSCHEM_NAMES.index("gamma_glu_motif")
+        self._clen_idx = POS_FEATURE_NAMES.index("pos_chain_len")
 
         # Reference fingerprints for Tanimoto Applicability Domain
         _, _, _, self.casr_train_fps = extract_all_features(self.track_a["train_smiles"])
@@ -133,17 +137,24 @@ class DualTrackPredictor:
         self.sensory_pos_fps_gamma = [fp for fp, flag in zip(self.sensory_pos_fps, pos_is_g) if flag]
         self.sensory_pos_fps_alpha = [fp for fp, flag in zip(self.sensory_pos_fps, pos_is_g) if not flag]
 
-        # Matched-branch unlabeled background OOB reference distributions for global + within-stratum percentile calibration
+        # Matched-branch reference distributions (deconfounded length-matched or legacy) for percentile calibration
+        self.u_ref_gamma_lens: np.ndarray | None = None
+        self.u_ref_alpha_lens: np.ndarray | None = None
         if "gamma_estimators" in self.track_b:
             self.u_ref_gamma = np.asarray(self.track_b["u_ref_gamma"], dtype=np.float64)
             self.u_ref_alpha = np.asarray(self.track_b["u_ref_alpha"], dtype=np.float64)
-            if "u_ref_gamma_within" in self.track_b:
+            if "u_ref_gamma_lens" in self.track_b:
+                self.u_ref_gamma_lens = np.asarray(self.track_b["u_ref_gamma_lens"], dtype=np.int32)
+                self.u_ref_gamma_within = self.u_ref_gamma
+            elif "u_ref_gamma_within" in self.track_b:
                 self.u_ref_gamma_within = np.asarray(self.track_b["u_ref_gamma_within"], dtype=np.float64)
             else:
                 # Backward-compatible derivation for older serialized joblib
                 self.u_ref_gamma_within = self.u_ref_gamma[self.u_ref_gamma >= 0.40]
                 if len(self.u_ref_gamma_within) == 0:
                     self.u_ref_gamma_within = self.u_ref_gamma
+            if "u_ref_alpha_lens" in self.track_b:
+                self.u_ref_alpha_lens = np.asarray(self.track_b["u_ref_alpha_lens"], dtype=np.int32)
             self.u_ref = self.u_ref_gamma
         else:
             self.u_ref = self._load_background_pu_distribution()
@@ -288,10 +299,74 @@ class DualTrackPredictor:
         win_q = pec50_eval.get("winner", {})
         ext_a = casr_eval.get("external_lab_yamamoto_2020", {})
         win_b_name = pu_eval.get("winner_model", self.track_b["model_name"])
-        win_b = pu_eval.get("loso_cv", {}).get(win_b_name, {})
-        true_b = pu_eval.get("true_sensory_zero_pseudoneg_benchmark", {})
-        ortho = pu_eval.get("orthogonal_validation", {}).get("groups", {})
         tiers = pu_eval.get("candidate_tier_counts", {})
+
+        if "combined_deconfounded_loso" in pu_eval:
+            comb_b = pu_eval["combined_deconfounded_loso"]
+            branches_b = pu_eval.get("winner_branches", {})
+            g_id = branches_b.get("B_gamma", {}).get("id", self.track_b.get("gamma_model_id", "G3_MatchedGamma_PosSC_RF"))
+            a_id = branches_b.get("B_alpha", {}).get("id", self.track_b.get("alpha_model_id", "A3_LenMatched_Intensive28_RF"))
+            g_bench = pu_eval.get("gamma_stratum_benchmark", {}).get(g_id, {})
+            a_bench = pu_eval.get("alpha_stratum_benchmark", {}).get(a_id, {})
+            g_ortho = g_bench.get("within_gamma_orthogonal", {})
+            a_ortho = a_bench.get("within_alpha_orthogonal", {})
+            a_tn = a_bench.get("true_sensory_neg_audit", {})
+            study_union = set(g_bench.get("per_study_lm", {}).keys()) | set(a_bench.get("per_study_lm", {}).keys())
+            track_b_summary = {
+                "model": win_b_name,
+                "gamma_branch_id": g_id,
+                "alpha_branch_id": a_id,
+                "gamma_feature_set": self.track_b.get("gamma_feature_set", "pos_sidechain_32"),
+                "alpha_feature_set": self.track_b.get("alpha_feature_set", "intensive_28"),
+                "n_pos": self.track_b["n_pos"],
+                "n_pos_gamma": self.track_b.get("n_pos_gamma", 49),
+                "n_pos_alpha": self.track_b.get("n_pos_alpha", 41),
+                "n_unlabeled": self.track_b.get("n_unlabeled", self.track_b.get("n_unlabeled_alpha", 844)),
+                "n_gamma_decoys": self.track_b.get("n_gamma_decoys", len(self.u_ref_gamma)),
+                "n_unlabeled_alpha": self.track_b.get("n_unlabeled_alpha", len(self.u_ref_alpha)),
+                "n_studies": len(study_union) or 19,
+                "overall_auroc": round(float(comb_b.get("overall_length_matched", {}).get("pu_auroc", 0.0)), 3),
+                "gamma_auroc": round(float(comb_b.get("gamma_all_lm", {}).get("pu_auroc", 0.0)), 3),
+                "gamma_l3plus_auroc": round(float(comb_b.get("gamma_L3plus_lm", {}).get("pu_auroc", 0.0)), 3),
+                "non_gamma_auroc": round(float(comb_b.get("alpha_all_lm", {}).get("pu_auroc", 0.0)), 3),
+                "alpha_l4plus_auroc": round(float(comb_b.get("alpha_L4plus_lm", {}).get("pu_auroc", 0.0)), 3),
+                "alpha_length_rho": round(float(a_bench.get("length_spearman_rho_2to9", 0.0)), 3),
+                "gamma_length_rho": round(float(g_bench.get("length_spearman_rho", 0.0)), 3),
+                "alpha_true_sensory_auroc": round(float(a_tn.get("length_matched_auroc", 0.0)), 3),
+                "recall_top10pct": round(float(comb_b.get("overall_length_matched", {}).get("recall_top10pct", 0.0)), 3),
+                "ef_top10pct": round(float(comb_b.get("overall_length_matched", {}).get("ef_top10pct", 0.0)), 2),
+                "gamma_casr_active_l3_pct": round(float(g_ortho.get("casr_pos_L3plus_med_pct", 0.0)) * 100, 1),
+                "gamma_casr_active_vs_decoy_auc": round(float(g_ortho.get("casr_pos_vs_ref_auc", 0.0)), 3),
+                "orthogonal_casr_active_pct": round(float(g_ortho.get("casr_pos_L3plus_med_pct", 0.0)) * 100, 1),
+                "orthogonal_other_taste_pct": round(
+                    float(a_ortho.get("surrogate_other_taste_or_antiox", {}).get("median_lm_pct", 0.0)) * 100, 1
+                ),
+            }
+        else:
+            win_b = pu_eval.get("loso_cv", {}).get(win_b_name, {})
+            true_b = pu_eval.get("true_sensory_zero_pseudoneg_benchmark", {})
+            ortho = pu_eval.get("orthogonal_validation", {}).get("groups", {})
+            track_b_summary = {
+                "model": win_b_name,
+                "n_pos": self.track_b["n_pos"],
+                "n_unlabeled": self.track_b.get("n_unlabeled", 935),
+                "n_studies": len(win_b.get("per_study", {})) or 19,
+                "overall_auroc": round(float(win_b.get("overall", {}).get("pu_auroc", 0.0)), 3),
+                "gamma_auroc": round(float(win_b.get("gamma_only", {}).get("pu_auroc", 0.0)), 3),
+                "non_gamma_auroc": round(float(win_b.get("non_gamma_only", {}).get("pu_auroc", 0.0)), 3),
+                "alpha_true_sensory_auroc": round(float(true_b.get("alpha_pos_vs_alpha_cond_neg_auroc", 0.0)), 3),
+                "recall_top10pct": round(float(win_b.get("overall", {}).get("recall_top10pct", 0.0)), 3),
+                "ef_top10pct": round(float(win_b.get("overall", {}).get("ef_top10pct", 0.0)), 2),
+                "orthogonal_casr_active_pct": round(
+                    float(ortho.get("casr_active_untested_sensory", {}).get("median_pct_vs_bg", 0.0)) * 100, 1
+                ),
+                "orthogonal_other_taste_pct": round(
+                    float(
+                        (ortho.get("surrogate_other_taste_or_antiox") or ortho.get("other_taste_or_bioactive_control") or {})
+                        .get("median_pct_vs_bg", 0.0)
+                    ) * 100, 1
+                ),
+            }
 
         return {
             "track_a": {
@@ -319,27 +394,7 @@ class DualTrackPredictor:
                     for d in casr_eval.get("physchem_permutation_importance", [])[:6]
                 ],
             },
-            "track_b": {
-                "model": win_b_name,
-                "n_pos": self.track_b["n_pos"],
-                "n_unlabeled": self.track_b["n_unlabeled"],
-                "n_studies": len(win_b.get("per_study", {})) or 19,
-                "overall_auroc": round(float(win_b.get("overall", {}).get("pu_auroc", 0.0)), 3),
-                "gamma_auroc": round(float(win_b.get("gamma_only", {}).get("pu_auroc", 0.0)), 3),
-                "non_gamma_auroc": round(float(win_b.get("non_gamma_only", {}).get("pu_auroc", 0.0)), 3),
-                "alpha_true_sensory_auroc": round(float(true_b.get("alpha_pos_vs_alpha_cond_neg_auroc", 0.0)), 3),
-                "recall_top10pct": round(float(win_b.get("overall", {}).get("recall_top10pct", 0.0)), 3),
-                "ef_top10pct": round(float(win_b.get("overall", {}).get("ef_top10pct", 0.0)), 2),
-                "orthogonal_casr_active_pct": round(
-                    float(ortho.get("casr_active_untested_sensory", {}).get("median_pct_vs_bg", 0.0)) * 100, 1
-                ),
-                "orthogonal_other_taste_pct": round(
-                    float(
-                        (ortho.get("surrogate_other_taste_or_antiox") or ortho.get("other_taste_or_bioactive_control") or {})
-                        .get("median_pct_vs_bg", 0.0)
-                    ) * 100, 1
-                ),
-            },
+            "track_b": track_b_summary,
             "thresholds": {
                 "casr_prob_high": CASR_PROB_THRESHOLD,
                 "casr_borderline_prob_high": CASR_BORDERLINE_PROB_THRESHOLD,
@@ -352,8 +407,19 @@ class DualTrackPredictor:
         }
 
     @staticmethod
-    def _select_features(name: str, x_phys: np.ndarray, x_pos: np.ndarray, x_fp: np.ndarray) -> np.ndarray:
+    def _select_features(
+        name: str,
+        x_phys: np.ndarray,
+        x_pos: np.ndarray,
+        x_fp: np.ndarray,
+        residues_list: list[str] | None = None,
+    ) -> np.ndarray:
         low = name.lower()
+        if "pos_sidechain" in low:
+            return sidechain_pos_from_array(x_pos)
+        if "intensive" in low:
+            res_in = residues_list if residues_list is not None else [""] * len(x_phys)
+            return intensive_features_from_arrays(x_phys, x_pos, res_in)
         if "combined_571" in low:
             return np.hstack([x_phys, x_pos, x_fp])
         if "phys_pos" in low:
@@ -364,15 +430,42 @@ class DualTrackPredictor:
             return x_fp
         return np.hstack([x_phys, x_fp])
 
+    @staticmethod
+    def _length_matched_pct(
+        score: float,
+        query_len: int,
+        ref_scores: np.ndarray,
+        ref_lens: np.ndarray | None,
+    ) -> tuple[float, int]:
+        """Rank a query strictly against reference peptides of identical length (+-1/+-2 fallback if sparse)."""
+        if ref_lens is None or len(ref_lens) != len(ref_scores):
+            pct = float(np.mean(ref_scores < score) + 0.5 * np.mean(ref_scores == score))
+            return pct, int(len(ref_scores))
+        mask = ref_lens == int(query_len)
+        if mask.sum() < 5:
+            mask = np.abs(ref_lens - int(query_len)) <= 1
+        if mask.sum() < 5:
+            mask = np.abs(ref_lens - int(query_len)) <= 2
+        ref = ref_scores[mask] if mask.sum() >= 3 else ref_scores
+        pct = float(np.mean(ref < score) + 0.5 * np.mean(ref == score))
+        return pct, int(len(ref))
+
     def _predict_track_b_legacy(self, X_b: np.ndarray) -> np.ndarray:
         return np.mean([est.predict_proba(X_b)[:, 1] for est in self.track_b["estimators"]], axis=0)
 
     def _predict_track_b_batch(
-        self, x_phys: np.ndarray, x_pos: np.ndarray, x_fp: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str], list[str]]:
+        self,
+        x_phys: np.ndarray,
+        x_pos: np.ndarray,
+        x_fp: np.ndarray,
+        residues_list: list[str] | None = None,
+        query_lens: list[int] | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str], list[str], list[int]]:
         if "gamma_estimators" in self.track_b:
-            x_g = self._select_features(self.track_b.get("gamma_feature_set", "phys_pos_59"), x_phys, x_pos, x_fp)
-            x_a = self._select_features(self.track_b.get("alpha_feature_set", "physchem_23"), x_phys, x_pos, x_fp)
+            g_fset = self.track_b.get("gamma_feature_set", "phys_pos_59")
+            a_fset = self.track_b.get("alpha_feature_set", "physchem_23")
+            x_g = self._select_features(g_fset, x_phys, x_pos, x_fp, residues_list=residues_list)
+            x_a = self._select_features(a_fset, x_phys, x_pos, x_fp, residues_list=residues_list)
             sc_g = np.mean([est.predict_proba(x_g)[:, 1] for est in self.track_b["gamma_estimators"]], axis=0)
             sc_a = np.mean([est.predict_proba(x_a)[:, 1] for est in self.track_b["alpha_estimators"]], axis=0)
             is_g = x_phys[:, self._gamma_idx] > 0.5
@@ -381,23 +474,43 @@ class DualTrackPredictor:
             within_pcts = np.zeros(len(raw), dtype=np.float64)
             branches: list[str] = []
             strata: list[str] = []
+            lm_bg_counts: list[int] = []
+
+            is_deconf = (self.u_ref_gamma_lens is not None) or (self.u_ref_alpha_lens is not None)
+            g_branch_label = "B_gamma_posSC32_matched" if "pos_sidechain" in g_fset.lower() else f"B_gamma_{g_fset}"
+            a_branch_label = "B_alpha_intensive28_lenmatched" if "intensive" in a_fset.lower() else f"B_alpha_{a_fset}"
+
             for i in range(len(raw)):
                 s = float(raw[i])
+                q_len = (
+                    int(query_lens[i])
+                    if (query_lens is not None and query_lens[i] is not None)
+                    else max(1, int(round(float(x_pos[i, self._clen_idx]))))
+                )
                 if is_g[i]:
                     ref = self.u_ref_gamma
                     ref_w = self.u_ref_gamma_within
-                    branches.append("B_gamma_phys_pos_59")
+                    ref_l = self.u_ref_gamma_lens
+                    branches.append(g_branch_label)
                     strata.append("gamma")
                 else:
                     ref = self.u_ref_alpha
                     ref_w = self.u_ref_alpha
-                    branches.append("B_alpha_physchem_23")
+                    ref_l = self.u_ref_alpha_lens
+                    branches.append(a_branch_label)
                     strata.append("alpha")
-                pcts[i] = float(np.mean(ref < s) + 0.5 * np.mean(ref == s))
-                within_pcts[i] = float(np.mean(ref_w < s) + 0.5 * np.mean(ref_w == s))
-            return raw, pcts, within_pcts, branches, strata
+                if is_deconf:
+                    p_lm, n_lm = self._length_matched_pct(s, q_len, ref, ref_l)
+                    pcts[i] = p_lm
+                    within_pcts[i] = float(np.mean(ref_w < s) + 0.5 * np.mean(ref_w == s))
+                    lm_bg_counts.append(n_lm)
+                else:
+                    pcts[i] = float(np.mean(ref < s) + 0.5 * np.mean(ref == s))
+                    within_pcts[i] = float(np.mean(ref_w < s) + 0.5 * np.mean(ref_w == s))
+                    lm_bg_counts.append(int(len(ref_w)))
+            return raw, pcts, within_pcts, branches, strata, lm_bg_counts
 
-        X_b = self._select_features(self.track_b["model_name"], x_phys, x_pos, x_fp)
+        X_b = self._select_features(self.track_b["model_name"], x_phys, x_pos, x_fp, residues_list=residues_list)
         raw = self._predict_track_b_legacy(X_b)
         pcts = np.array(
             [float(np.mean(self.u_ref < s) + 0.5 * np.mean(self.u_ref == s)) for s in raw],
@@ -405,7 +518,7 @@ class DualTrackPredictor:
         )
         is_g = x_phys[:, self._gamma_idx] > 0.5
         strata = ["gamma" if g else "alpha" for g in is_g]
-        return raw, pcts, pcts.copy(), [self.track_b["model_name"]] * len(raw), strata
+        return raw, pcts, pcts.copy(), [self.track_b["model_name"]] * len(raw), strata, [int(len(self.u_ref))] * len(raw)
 
     def _classify_evidence_badge(self, ev: dict[str, Any] | None) -> dict[str, Any]:
         if ev is None:
@@ -467,7 +580,24 @@ class DualTrackPredictor:
             X_q = self._select_features(self.track_a_pec50["feature_set"], x_phys, x_pos, x_fp)
             pec50_preds = self.track_a_pec50["model"].predict(X_q)
 
-        pu_scores, pu_pcts, pu_within_pcts, pu_branches, pu_strata = self._predict_track_b_batch(x_phys, x_pos, x_fp)
+        residues_list: list[str] = []
+        query_lens: list[int] = []
+        for idx, (parsed, _) in enumerate(items):
+            if parsed.residues is not None:
+                residues_list.append(parsed.residues)
+            else:
+                ev_hit = self.evidence_by_smiles.get(parsed.isomeric_smiles)
+                residues_list.append((ev_hit.get("residues") or "") if ev_hit else "")
+            q_len = (
+                int(parsed.residue_len)
+                if parsed.residue_len is not None
+                else max(1, int(round(float(x_pos[idx, self._clen_idx]))))
+            )
+            query_lens.append(q_len)
+
+        pu_scores, pu_pcts, pu_within_pcts, pu_branches, pu_strata, pu_lm_bg_ns = self._predict_track_b_batch(
+            x_phys, x_pos, x_fp, residues_list=residues_list, query_lens=query_lens
+        )
         ad_a_arr = max_tanimoto(fps, self.casr_train_fps)
         ad_b_all_arr = max_tanimoto(fps, self.sensory_pos_fps)
         ad_b_gamma_arr = max_tanimoto(fps, self.sensory_pos_fps_gamma)
@@ -564,6 +694,8 @@ class DualTrackPredictor:
                     "branch": pu_branch,
                     "stratum_pos_n": len(self.sensory_pos_fps_gamma) if pu_stratum == "gamma" else len(self.sensory_pos_fps_alpha),
                     "stratum_bg_n": len(self.u_ref_gamma_within) if pu_stratum == "gamma" else len(self.u_ref_alpha),
+                    "length_matched_bg_n": pu_lm_bg_ns[idx],
+                    "query_len_used": query_lens[idx],
                     "sensory_pu_score": round(pu_raw, 4),
                     "sensory_pct": round(pu_pct, 4),
                     "top_percent": round((1.0 - pu_pct) * 100.0, 1),
