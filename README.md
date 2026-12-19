@@ -26,6 +26,13 @@ app_port: 7860
   - **Combined 19-study length-matched LOSO**: **PU-AUROC = 0.781**, **EF@10% = 5.56×** (with **12** single-peptide conditional sensory negatives across **5 studies** held out for transparent length-stratified auditing).
 - **Applicability Domain (AD) Gating & Curated Evidence Registry**: Every prediction reports chiral-Morgan **Max Tanimoto** similarity with a three-state traffic light (`In-Domain` ≥ 0.55 / `Borderline` 0.40–0.55 / `Out-of-Domain` < 0.40 or len > 5), includes a dedicated `Tier2_BorderlineAD_CaSR_Lead` tier (`CaSR ≥ 0.80` in amber AD, safely above the SVM-571 far-field asymptote `~0.775`), suppresses quantitative `pEC50` outside green AD, ships **20** Phase 0 matched modified/glycopeptide/depsipeptide pairs (`data/modified_peptide_pairs.tsv`), and exports a P1 3D docking manifest (`data/casr_docking_manifest.csv`) for hCaSR PDB `5K5S`/`7M3G`.
 
+- **P1 / P1.5 3D Physical Filter, Independent External Validation (n=38), 2D vs 3D Head-to-Head & 84/84 (2.772 μs) Long Explicit-Water MD**:
+  - **Independent External Validation (`data/structure_3d/external_p15_results.csv`, `n = 38`: 19 actives / 19 unused experimental hCaSR inactives, zero overlap with 28-peptide discovery)**: Applying strictly frozen discovery parameters (`γ-27` mean/SD, zero weights tuned on external peptides), Stage A `anc_strain_kcal` achieves **AUROC = 0.698 (`p = 0.0191`)**, pure Stage A `comp2` achieves **0.729 (`p = 0.0083`)**, and P1.5 `comp3` achieves **0.745 (`p = 0.0051`)**, while raw 24 ps single-trajectory MM-GBSA (`0.374`) and rigid 4-light hard cutoffs (`Sens = 5.3%`) honestly expose single-trajectory noise and threshold-transfer failure.
+  - **2D (Track A OOF) vs 3D (`comp2`/`comp3`) Head-to-Head & Cascade Gain (`scripts/evaluate_2d_vs_3d_head2head.py`)**: Because Discovery (`n = 28`) deliberately extracted all 15 2D-hard inactives (13/15 are 2D-FP at `@0.610`), the remaining 19 inactives in External `n = 38` are 100% 2D-easy (`0/19 ≥ 0.610`, selection-induced Track A `AUROC = 1.000`). On the unbiased combined γ-oriented cohort (`n = 65`: 31 actives / **all 34/34 experimental Track A inactives**), inside the deployment-relevant **2D-predicted positive triage pool (`p_2D ≥ 0.610`, n = 41: 28 TP / 13 2D-FP)**, 2D probability itself loses statistical discrimination (`AUROC = 0.643, p = 0.075`), whereas Stage A `comp2` (`0.734, p = 0.0090`) and P1.5 `comp3` (`0.747, p = 0.0061`, `+0.104` over 2D) significantly separate true actives from 2D-FPs. Cascading **`p_2D ≥ 0.610` & `comp3 ≥ 0.0`** halves 2D-FPs (`13 → 6`, −53.8%), lifting **Specificity `61.8% → 82.4%` (+20.6 pp)**, **Precision `68.3% → 80.0%`**, **BAcc `0.760 → 0.799`**, and **MCC `0.539 → 0.599`**; strict full-cohort LOO continuous fusion (`0.7 z_2D + 0.3 z_comp3`, zero tuned weights) lifts AUROC `0.825 → 0.862` (`Δ = +0.038`, paired bootstrap `p = 0.023`).
+  - **Full 28-Peptide × 3-Replicate Unrestrained Explicit-Water MD (`data/structure_3d/all28_30ns_x3_master_table.csv`, 84/84 trajectories, 2.772 μs total)**: Uniformly evaluated over `10.1–30.0 ns` (AMBER ff14SB + OpenFF Sage 2.2.1/NAGL + TIP3P dodecahedron box, 4 fs HMR; `scripts/run_colab_long_md.py`), anchored by a `3 × 100 ns` `g-EVG` convergence benchmark (`10–30 ns` vs `50–100 ns` ΔG_MM-GBSA: `−41.58 ± 9.94` vs `−41.70 ± 9.28 kcal/mol`). Across all **15/15 matched active-vs-2D-FP cliff pairs**, strain-corrected binding energy (`30ns ΔG_MM-GBSA + E_strain`) confirms **14/15** pairs (median Δ `+15.53 kcal/mol`, one-sided Wilcoxon `p = 2.1 × 10⁻⁴`), VFT pocket RMSD confirms **11/15** (`p = 0.0034`), and N-term anchor RMSD confirms **9/15** (`p = 0.032`).
+  - **Synchronized Tier Counts (`data/dual_track_candidates.csv`)**: `74` `Tier1_DualTrack_HighPriority` (41 novel untested), `323` Tier-2 (`100` Sensory-PU High + `168` CaSR High + `55` Borderline AD Lead), `518` Tier-3, `20` Hold, `90` Confirmed Sensory Positive, `12` Confirmed Conditional Sensory Negative.
+  - **External Laboratory Reference (Track A n=8 blind test & n=3 poly-γ-Glu-Tyr pEC50 test)**: Yamamoto, M.; Terada, Y.; Motoyama, T.; Shibata, T.; Saito, T.; Ito, K. *Biosci., Biotechnol., Biochem.* **2020**, *84* (7), 1497–1500. DOI: `10.1080/09168451.2020.1743169`.
+
 ### Key Features
 
 - **Interactive Peptide Sequence Builder**: Supports 1-letter, 3-letter IUPAC, shorthand (`γ-EVG`, `g-EEEY`, `GSH`, `g-dE-V-G`), and curated nonstandard residues (`[Nva]`, `[Abu]`, `[Orn]`, `[β-Ala]`, `[Cys(SMe)]`, `[Val-NH2]`), with per-residue click toggles for **α/γ-Glu linkages** and **L/D stereoisomers**, plus direct **SMILES mode** for glycosylated or chemically modified peptides.
@@ -132,8 +139,11 @@ KokumiLei/
 │   ├── sensory_pu_model.joblib
 │   └── refit_models.py     # Deterministic cross-version model refit script
 ├── scripts/
-│   └── precompute_water_cache.py  # Batch GPU generator for compressed explicit-water MD caches
-├── data/                   # Audited open datasets, P1/P1.5 3D assets & 28 gzip explicit-water MD caches
+│   ├── precompute_water_cache.py       # Batch GPU generator for compressed explicit-water MD caches
+│   ├── run_p15_external_validation.py  # Independent 38-peptide P1.5 external validation pipeline
+│   ├── evaluate_2d_vs_3d_head2head.py  # Strict-LOO 2D (Track A) vs 3D (comp2/comp3) head-to-head & cascade audit
+│   └── run_colab_long_md.py            # Unrestrained 30 ns x 3 (and 100 ns x 3) OpenMM explicit-water MD runner
+├── data/                   # Audited open datasets, Track A OOF, P1/P1.5 3D assets, external n=38 & 84/84 MD summaries
 └── web/                    # Zero-build bilingual academic multi-column frontend (RDKit 2D + 3Dmol.js)
 ```
 
@@ -147,7 +157,11 @@ KokumiLei/
 - **轨道 B（Track B｜人体感官去混淆双层 PU 排序，`PU_Deconfounded_DualStratum`）**：基于跨 **19 项研究**的 **90 条全文人体感官阳性**（49 γ / 41 α），按 SMILES 原生 `gamma_glu_motif` 自动路由并执行严格同长分位校准（另留出 5 项研究的 12 条单肽条件性感官阴性做同长分层审计）：
   - **`B-γ`（`G3_MatchedGamma_PosSC_RF`，`pos_sidechain_32`）**：引入 **431 条**未见天然 L-γ-Glu 诱饵（`L=2..5`）消除跨骨架混杂，32 维纯侧链/手性特征 + 长度分层 PU，严格同长 LOSO **PU-AUROC = 0.954**（`L≥3` 达 **0.916**，Wilcoxon vs 零模型 $p = 2.04 \times 10^{-5}$），未见 γ-CaSR+（`L≥3`）中位分位达 **88.8%**（`AUC = 0.793`）；
   - **`B-α`（`A3_LenMatched_Intensive28_RF`，`intensive_28`）**：基于 **844 条** α-背景肽执行精确长度分层 PU + 28 维长度归一化特征，彻底消除肽长混杂（长度 Spearman $\rho$ 从 `+0.55` 降至 **`+0.05`**），同长 LOSO **PU-AUROC = 0.575**（`L≥4` 达 **0.651**，$p = 0.0008$ vs 长度零模型）；
-  - **综合 19 项研究同长 LOSO**：**PU-AUROC = 0.781、Top-10% 富集 5.56×**。
+  - **综合 19 项研究同长 LOSO**：**PU-AUROC = 0.781、Top-10% 富集 5.56×**；双轨候选分级同步为 **74 条 Tier-1**（含 41 条未测新候选）、323 条 Tier-2、518 条 Tier-3 与 20 条 Hold。
+- **三维物理滤网外部验证、2D vs 3D 正面对比与 84/84（2.772 μs）长程显式水 MD**：
+  - **零重叠 38 肽外部验证**（`data/structure_3d/external_p15_results.csv`）：严格冻结发现集参数，Stage A `comp2` 达 AUROC = **0.729**（$p = 0.0083$），`comp3` 达 **0.745**（$p = 0.0051$）。
+  - **2D vs 3D 正面对比与级联增益**（`scripts/evaluate_2d_vs_3d_head2head.py`）：在覆盖全部 34/34 条实测阴性的无偏 γ-65 队列的 2D 判阳池（$p_{\text{2D}} \ge 0.610$，n = 41）中，2D 自身 AUROC = 0.643（$p = 0.075$），而 `comp3` 达 **0.747**（$p = 0.0061$）；两阶段级联（$p_{\text{2D}} \ge 0.610$ & `comp3 ≥ 0.0`）将 2D-FP 由 13 条砍半至 6 条（−53.8%），特异度 **61.8% → 82.4%**、BAcc **0.760 → 0.799**；全 LOO 融合（`0.7 z2D + 0.3 zcomp3`）AUROC 升至 **0.862**（$p = 0.023$）。
+  - **全量 28 肽 × 3 重复无约束 30 ns 显式水 MD**（`data/structure_3d/all28_30ns_x3_master_table.csv`，84/84，总时长 **2.772 μs**，含 `g-EVG` 3×100 ns 收敛标杆）：在全部 15/15 组配对悬崖上 `30ns ΔG + E_strain` 14/15 方向一致（中位增量 $+15.53\text{ kcal/mol}$，Wilcoxon $p = 2.1 \times 10^{-4}$）。
 - **核心交互特性**：
   - 精细肽序列位点辅助器：支持点击残基一键切换 **α / γ-谷氨酰键** 与 **L / D 立体构型**，支持常用非标准残基及 SMILES 直接输入；
   - 双轨评分卡内嵌 **RDKit 2D 矢量分子结构图（SVG）**、三色 Tanimoto 适用域警示灯与文献证据库自动比对；
