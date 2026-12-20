@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -68,12 +69,100 @@ PAT_NTERM_ZWIT = Chem.MolFromSmarts("[NX4+,NX3;H3,H2][CH1,CH2]C(=O)[O-,OH]")
 PAT_NTERM_ALPHA = Chem.MolFromSmarts("[NX4+,NX3;H3,H2][CH1,CH2]C(=O)[NX3]")
 PAT_GAMMA_GLU = Chem.MolFromSmarts("[NX4+,NX3;H3,H2][CH1](C(=O)[O-,OH])CCC(=O)[NX3,OX2]")
 
-# Validated P1.5 physical filter thresholds
+# Legacy P1.5 24ps single-trajectory diagnostic thresholds (kept for reference lights;
+# operational verdicts now use calibrated frozen comp2/comp3 + 30ns x 3 MD rules below)
 THRESHOLDS = {
     "anc_cb_cos": {"pass": 0.95, "warn": 0.90, "higher_better": True},
     "anc_strain_kcal": {"pass": 18.0, "warn": 25.0, "higher_better": False},
     "md_pocket_rmsd_A": {"pass": 1.08, "warn": 1.15, "higher_better": False},
     "md_nt_rmsd_final": {"pass": 1.00, "warn": 1.50, "higher_better": False},
+}
+
+# ==================== CALIBRATED 3-TIER THRESHOLD CONFIGURATION (SINGLE SOURCE OF TRUTH) ====================
+
+# Layer 2 frozen discovery (gamma-27, ddof=0) standardization parameters — zero leakage to external n=38
+LAYER2_NORM_GAMMA27: dict[str, dict[str, float]] = {
+    "anc_cb_cos": {"mu": 0.9527, "sd": 0.0555, "sign": 1.0},
+    "anc_strain_kcal": {"mu": 20.5926, "sd": 15.3660, "sign": -1.0},
+    "md_pocket_rmsd_A": {"mu": 1.0733, "sd": 0.1330, "sign": -1.0},
+    "md_nt_rmsd_final": {"mu": 0.9380, "sd": 0.5726, "sign": -1.0},
+}
+
+LAYER2_CUTOFFS: dict[str, Any] = {
+    "track_a_2d_min": 0.610,
+    "comp2": {"green_min": 0.50, "red_max": -0.50},
+    "comp3": {"green_min": 0.50, "red_max": -0.50, "cascade_min": 0.00},
+}
+
+# Layer 3 continuous 30 ns x 3 MD composite standardization (gamma-27, ddof=0)
+COMP30_NORM_GAMMA27: dict[str, dict[str, tuple[float, float, float]]] = {
+    "full": {
+        "anc_cb_cos": (0.9527, 0.0555, 1.0),
+        "anc_strain_kcal": (20.5926, 15.3660, -1.0),
+        "md30_dG_plus_strain_mean_kcal": (-19.8011, 14.1516, -1.0),
+        "md30_lobe_open_mean_dA": (0.2730, 0.2554, -1.0),
+    },
+    "pure": {
+        "md30_dG_plus_strain_mean_kcal": (-19.8011, 14.1516, -1.0),
+        "md30_dual_anchor_occ_mean": (0.9046, 0.2017, 1.0),
+        "md30_nt_rmsd_mean_A": (1.0088, 0.3460, -1.0),
+        "md30_lobe_open_mean_dA": (0.2730, 0.2554, -1.0),
+    },
+}
+
+# Layer 3 (30 ns x 3 explicit-water MD, 10-30 ns window) three risk profiles
+MD30_PROFILES: dict[str, dict[str, Any]] = {
+    "balanced": {
+        "label_zh": "平衡推荐档 (Balanced)",
+        "label_en": "Balanced (Recommended)",
+        "dual_anchor_occ": {"green_min": 0.90, "red_max": 0.70},
+        "nt_rmsd_mean_A": {"green_max": 1.35, "red_min": 1.45},
+        "dG_plus_strain_kcal": {"green_max": -22.0, "red_min": -12.0},
+        "lobe_open_dA": {"green_max": 0.45, "red_min": 0.50},
+        "anc_strain_guard": {"amber_min": 25.0, "red_strain_min": 40.0, "red_dgs_min": -15.0},
+    },
+    "high_spec": {
+        "label_zh": "严控假阳档 (High-Spec)",
+        "label_en": "High-Specificity (FP Control)",
+        "dual_anchor_occ": {"green_min": 0.95, "red_max": 0.75},
+        "nt_rmsd_mean_A": {"green_max": 1.15, "red_min": 1.35},
+        "dG_plus_strain_kcal": {"green_max": -24.0, "red_min": -15.0},
+        "lobe_open_dA": {"green_max": 0.35, "red_min": 0.48},
+        "anc_strain_guard": {"amber_min": 15.0, "red_strain_min": 25.0, "red_dgs_min": None},
+    },
+    "high_recall": {
+        "label_zh": "保召回安全底线档 (High-Recall)",
+        "label_en": "High-Recall (Conservative Veto)",
+        "dual_anchor_occ": {"green_min": 0.85, "red_max": 0.65},
+        "nt_rmsd_mean_A": {"green_max": 1.35, "red_min": 1.50},
+        "dG_plus_strain_kcal": {"green_max": -20.0, "red_min": -10.0},
+        "lobe_open_dA": {"green_max": 0.45, "red_min": 0.55},
+        "anc_strain_guard": {"amber_min": 30.0, "red_strain_min": 40.0, "red_dgs_min": -15.0},
+    },
+}
+
+MD30_QC_THRESHOLDS: dict[str, float] = {
+    "half_drift_dG_kcal_max": 5.0,
+    "half_drift_pkt_A_max": 0.25,
+    "rep_sd_dG_info_max": 10.0,
+}
+
+# Active gamma-12 cohort medians (10-30 ns window) for broad-spectrum Delta_cohort reporting
+MD30_ACTIVE_COHORT_BASELINE: dict[str, float] = {
+    "dG_plus_strain_kcal": -24.695,
+    "pocket_rmsd_A": 1.353,
+    "nt_rmsd_A": 0.8275,
+    "lobe_open_dA": 0.219,
+    "dual_anchor_occ": 0.999,
+}
+
+# Layer 3B Matched-Pair SAR Advisory thresholds (relative to parent ref such as g-EVG / g-EV)
+MD30_MATCHED_PAIR_THRESHOLDS: dict[str, float] = {
+    "severe_d_dG_plus_strain_kcal": 15.0,
+    "severe_d_nt_rmsd_A": 0.45,
+    "severe_d_dual_occ": -0.25,
+    "moderate_d_dG_plus_strain_kcal": 10.0,
+    "moderate_d_pkt_rmsd_A": 0.15,
 }
 
 _CAP_CACHE: dict[str, Any] | None = None
@@ -305,23 +394,585 @@ def protonate_ph74_rdkit(smiles: str) -> Chem.Mol:
     return out
 
 
-# ==================== FOUR-LIGHT VERDICT EVALUATOR ====================
+# ==================== CALIBRATED 3-TIER VERDICT & 30ns MD EVALUATOR ====================
+
+def _to_float(val: Any) -> float | None:
+    if val is None or val == "":
+        return None
+    try:
+        fv = float(val)
+        return None if (math.isnan(fv) or math.isinf(fv)) else fv
+    except (TypeError, ValueError):
+        return None
+
+
+def _pick_metric(d: dict[str, Any] | None, *keys: str) -> float | None:
+    if not d:
+        return None
+    for k in keys:
+        if k in d:
+            fv = _to_float(d.get(k))
+            if fv is not None:
+                return fv
+    return None
+
+
+def get_threshold_config(profile: str = "balanced") -> dict[str, Any]:
+    prof = profile if profile in MD30_PROFILES else "balanced"
+    return {
+        "active_profile": prof,
+        "layer2_norm_gamma27": LAYER2_NORM_GAMMA27,
+        "layer2_cutoffs": LAYER2_CUTOFFS,
+        "comp30_norm_gamma27": {
+            k: {f: {"mu": v[0], "sd": v[1], "sign": v[2]} for f, v in grp.items()}
+            for k, grp in COMP30_NORM_GAMMA27.items()
+        },
+        "md30_profiles": MD30_PROFILES,
+        "md30_qc": MD30_QC_THRESHOLDS,
+        "md30_active_cohort_baseline": MD30_ACTIVE_COHORT_BASELINE,
+        "md30_matched_pair": MD30_MATCHED_PAIR_THRESHOLDS,
+        "legacy_4light": THRESHOLDS,
+    }
+
 
 def _light_status(metric: str, val: float | None) -> str:
-    if val is None or (isinstance(val, float) and math.isnan(val)):
+    fv = _to_float(val)
+    if fv is None:
         return "pending"
     cfg = THRESHOLDS[metric]
     if cfg["higher_better"]:
-        if val >= cfg["pass"]:
+        if fv >= cfg["pass"]:
             return "green"
-        if val >= cfg["warn"]:
+        if fv >= cfg["warn"]:
             return "amber"
         return "red"
-    if val <= cfg["pass"]:
+    if fv <= cfg["pass"]:
         return "green"
-    if val <= cfg["warn"]:
+    if fv <= cfg["warn"]:
         return "amber"
     return "red"
+
+
+def compute_comp2_comp3(
+    anc_cb_cos: float | None,
+    anc_strain_kcal: float | None,
+    md_pocket_rmsd_A: float | None = None,
+    md_nt_rmsd_final: float | None = None,
+) -> dict[str, Any]:
+    """Compute frozen gamma-27 standardized Layer-2 scores comp2 (Stage A) and comp3 (Stage A + 24ps)."""
+    cb = _to_float(anc_cb_cos)
+    st = _to_float(anc_strain_kcal)
+    pkt = _to_float(md_pocket_rmsd_A)
+    nt = _to_float(md_nt_rmsd_final)
+
+    def _z(key: str, v: float | None) -> float | None:
+        if v is None:
+            return None
+        p = LAYER2_NORM_GAMMA27[key]
+        return ((v - p["mu"]) / p["sd"]) * p["sign"]
+
+    z_cb = _z("anc_cb_cos", cb)
+    z_st = _z("anc_strain_kcal", st)
+    z_pkt = _z("md_pocket_rmsd_A", pkt)
+    z_nt = _z("md_nt_rmsd_final", nt)
+
+    comp2 = round(float(z_cb + z_st), 4) if (z_cb is not None and z_st is not None) else None
+    comp3 = round(float(comp2 + z_pkt), 4) if (comp2 is not None and z_pkt is not None) else None
+
+    def _score_light(score: float | None, key: str) -> str:
+        if score is None:
+            return "pending"
+        c = LAYER2_CUTOFFS[key]
+        if score >= c["green_min"]:
+            return "green"
+        if score < c["red_max"]:
+            return "red"
+        return "amber"
+
+    c2_light = _score_light(comp2, "comp2")
+    c3_light = _score_light(comp3, "comp3")
+    active_name = "comp3" if comp3 is not None else ("comp2" if comp2 is not None else None)
+    active_score = comp3 if comp3 is not None else comp2
+    active_light = c3_light if comp3 is not None else c2_light
+
+    return {
+        "z_cb": round(z_cb, 4) if z_cb is not None else None,
+        "z_strain": round(z_st, 4) if z_st is not None else None,
+        "z_pkt_24ps": round(z_pkt, 4) if z_pkt is not None else None,
+        "z_nt_24ps": round(z_nt, 4) if z_nt is not None else None,
+        "comp2": comp2,
+        "comp2_light": c2_light,
+        "comp3": comp3,
+        "comp3_light": c3_light,
+        "cascade_comp3_pass": bool(comp3 >= LAYER2_CUTOFFS["comp3"]["cascade_min"]) if comp3 is not None else None,
+        "active_score_name": active_name,
+        "active_score": active_score,
+        "active_light": active_light,
+    }
+
+
+def normalize_md30_dict(raw: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Normalize 30 ns x 3 MD metrics from master CSV, summary CSV, or replicate-aggregated JSON."""
+    if not raw:
+        return None
+    anc_cb = _pick_metric(raw, "anc_cb_cos", "ens_cb_cos")
+    anc_st = _pick_metric(raw, "anc_strain_kcal", "ens_strain_kcal")
+    dg_mm = _pick_metric(raw, "md30_dG_MMGBSA_mean_kcal", "dG_MMGBSA_mean_kcal")
+    dgs = _pick_metric(raw, "md30_dG_plus_strain_mean_kcal", "dG_plus_strain_mean_kcal", "dG_plus_strain_kcal")
+    if dgs is None and dg_mm is not None and anc_st is not None:
+        dgs = round(dg_mm + anc_st, 2)
+
+    out = {
+        "n_reps": int(_to_float(raw.get("n_reps")) or 0) or None,
+        "anc_cb_cos": round(anc_cb, 4) if anc_cb is not None else None,
+        "anc_strain_kcal": round(anc_st, 3) if anc_st is not None else None,
+        "md30_bb_rmsd_mean_A": _pick_metric(raw, "md30_bb_rmsd_mean_A", "bb_rmsd_mean_A"),
+        "md30_bb_rmsd_rep_sd_A": _pick_metric(raw, "md30_bb_rmsd_rep_sd_A", "bb_rmsd_rep_sd_A"),
+        "md30_pocket_rmsd_mean_A": _pick_metric(raw, "md30_pocket_rmsd_mean_A", "pocket_rmsd_mean_A"),
+        "md30_pocket_rmsd_rep_sd_A": _pick_metric(raw, "md30_pocket_rmsd_rep_sd_A", "pocket_rmsd_rep_sd_A"),
+        "md30_pocket_rmsd_block_sem_A": _pick_metric(raw, "md30_pocket_rmsd_block_sem_A", "pocket_rmsd_block_sem_A"),
+        "md30_nt_rmsd_mean_A": _pick_metric(raw, "md30_nt_rmsd_mean_A", "nt_rmsd_mean_A"),
+        "md30_nt_rmsd_rep_sd_A": _pick_metric(raw, "md30_nt_rmsd_rep_sd_A", "nt_rmsd_rep_sd_A"),
+        "md30_lobe_open_mean_dA": _pick_metric(raw, "md30_lobe_open_mean_dA", "lobe_open_mean_dA"),
+        "md30_dual_anchor_occ_mean": _pick_metric(raw, "md30_dual_anchor_occ_mean", "dual_anchor_occ_mean", "dual_anchor_occ"),
+        "md30_dual_anchor_occ_sd": _pick_metric(raw, "md30_dual_anchor_occ_sd", "dual_anchor_occ_sd"),
+        "md30_dG_MMGBSA_mean_kcal": dg_mm,
+        "md30_dG_MMGBSA_rep_sd_kcal": _pick_metric(raw, "md30_dG_MMGBSA_rep_sd_kcal", "dG_MMGBSA_rep_sd_kcal", "dG_MMGBSA_sd_kcal"),
+        "md30_dG_MMGBSA_block_sem_kcal": _pick_metric(raw, "md30_dG_MMGBSA_block_sem_kcal", "dG_MMGBSA_block_sem_kcal"),
+        "md30_dG_plus_strain_mean_kcal": dgs,
+        "md30_dG_plus_strain_rep_sd_kcal": _pick_metric(raw, "md30_dG_plus_strain_rep_sd_kcal", "dG_plus_strain_rep_sd_kcal"),
+        "md30_half_drift_dG_kcal": _pick_metric(raw, "md30_half_drift_dG_kcal", "half_drift_dG_kcal", "mean_half_drift_dG_kcal", "convergence_half_drift_dG_kcal"),
+        "md30_half_drift_pkt_A": _pick_metric(raw, "md30_half_drift_pkt_A", "half_drift_pkt_A", "mean_half_drift_pkt_A", "convergence_half_drift_pkt_A"),
+    }
+    # Require at least one core 30 ns MD metric to be non-null
+    core_keys = (
+        "md30_dual_anchor_occ_mean",
+        "md30_nt_rmsd_mean_A",
+        "md30_dG_plus_strain_mean_kcal",
+        "md30_pocket_rmsd_mean_A",
+        "md30_lobe_open_mean_dA",
+    )
+    if not any(out[k] is not None for k in core_keys):
+        return None
+    return out
+
+
+def evaluate_md30_verdict(
+    md30_raw: dict[str, Any] | None,
+    anc_cb_cos: float | None = None,
+    anc_strain_kcal: float | None = None,
+    profile: str = "balanced",
+    anchor_type: str = "gamma_zwitterion",
+) -> dict[str, Any] | None:
+    """Evaluate Layer 3 (30 ns x 3 explicit-water MD, 10-30 ns window) physical gates, QC, and comp30."""
+    md30 = normalize_md30_dict(md30_raw)
+    if md30 is None:
+        return None
+
+    prof_key = profile if profile in MD30_PROFILES else "balanced"
+    cfg = MD30_PROFILES[prof_key]
+
+    cb = _to_float(anc_cb_cos) if anc_cb_cos is not None else md30["anc_cb_cos"]
+    st = _to_float(anc_strain_kcal) if anc_strain_kcal is not None else md30["anc_strain_kcal"]
+    occ = md30["md30_dual_anchor_occ_mean"]
+    nt = md30["md30_nt_rmsd_mean_A"]
+    pkt = md30["md30_pocket_rmsd_mean_A"]
+    lobe = md30["md30_lobe_open_mean_dA"]
+    dgs = md30["md30_dG_plus_strain_mean_kcal"]
+    if dgs is None and md30["md30_dG_MMGBSA_mean_kcal"] is not None and st is not None:
+        dgs = round(md30["md30_dG_MMGBSA_mean_kcal"] + st, 2)
+        md30["md30_dG_plus_strain_mean_kcal"] = dgs
+
+    red_reasons: list[str] = []
+    amber_reasons: list[str] = []
+
+    # 1. Dual-anchor occupancy (higher better)
+    c_occ = cfg["dual_anchor_occ"]
+    if occ is None:
+        st_occ = "pending"
+    elif occ < c_occ["red_max"]:
+        st_occ = "red"
+        red_reasons.append(f"dual_anchor_occ={occ:.3f} < {c_occ['red_max']:.2f}")
+    elif occ < c_occ["green_min"]:
+        st_occ = "amber"
+        amber_reasons.append(f"dual_anchor_occ={occ:.3f} < {c_occ['green_min']:.2f}")
+    else:
+        st_occ = "green"
+
+    # 2. N-terminal anchor RMSD (lower better)
+    c_nt = cfg["nt_rmsd_mean_A"]
+    if nt is None:
+        st_nt = "pending"
+    elif nt > c_nt["red_min"]:
+        st_nt = "red"
+        red_reasons.append(f"nt_rmsd={nt:.2f} A > {c_nt['red_min']:.2f} A")
+    elif nt > c_nt["green_max"]:
+        st_nt = "amber"
+        amber_reasons.append(f"nt_rmsd={nt:.2f} A > {c_nt['green_max']:.2f} A")
+    else:
+        st_nt = "green"
+
+    # 3. Strain-corrected 30 ns MM-GBSA energy (lower better)
+    c_dgs = cfg["dG_plus_strain_kcal"]
+    if dgs is None:
+        st_dgs = "pending"
+    elif dgs > c_dgs["red_min"]:
+        st_dgs = "red"
+        red_reasons.append(f"dG+strain={dgs:.1f} > {c_dgs['red_min']:.1f} kcal/mol")
+    elif dgs > c_dgs["green_max"]:
+        st_dgs = "amber"
+        amber_reasons.append(f"dG+strain={dgs:.1f} > {c_dgs['green_max']:.1f} kcal/mol")
+    else:
+        st_dgs = "green"
+
+    # 4. VFT lobe opening delta (lower better)
+    c_lobe = cfg["lobe_open_dA"]
+    if lobe is None:
+        st_lobe = "pending"
+    elif lobe > c_lobe["red_min"]:
+        st_lobe = "red"
+        red_reasons.append(f"lobe_open={lobe:+.2f} A > +{c_lobe['red_min']:.2f} A")
+    elif lobe > c_lobe["green_max"]:
+        st_lobe = "amber"
+        amber_reasons.append(f"lobe_open={lobe:+.2f} A > +{c_lobe['green_max']:.2f} A")
+    else:
+        st_lobe = "green"
+
+    # 5. Stage A pre-organization strain guard
+    c_sg = cfg["anc_strain_guard"]
+    if st is None:
+        st_strain = "pending"
+    elif c_sg["red_dgs_min"] is None and st > c_sg["red_strain_min"]:
+        st_strain = "red"
+        red_reasons.append(f"anc_strain={st:.1f} > {c_sg['red_strain_min']:.1f} kcal/mol")
+    elif c_sg["red_dgs_min"] is not None and st > c_sg["red_strain_min"] and (dgs is not None and dgs > c_sg["red_dgs_min"]):
+        st_strain = "red"
+        red_reasons.append(f"anc_strain={st:.1f} > {c_sg['red_strain_min']:.0f} & dG+strain={dgs:.1f} > {c_sg['red_dgs_min']:.0f}")
+    elif st > c_sg["amber_min"]:
+        st_strain = "amber"
+        amber_reasons.append(f"anc_strain={st:.1f} > {c_sg['amber_min']:.1f} kcal/mol")
+    else:
+        st_strain = "green"
+
+    # 6. Convergence QC (drift flags block direct GREEN -> downgrade to AMBER)
+    drift_dg = md30["md30_half_drift_dG_kcal"]
+    drift_pkt = md30["md30_half_drift_pkt_A"]
+    rep_sd_dg = md30["md30_dG_MMGBSA_rep_sd_kcal"]
+    n_reps = md30["n_reps"]
+
+    qc_flags: list[str] = []
+    qc_info_flags: list[str] = []
+    if drift_dg is not None and drift_dg > MD30_QC_THRESHOLDS["half_drift_dG_kcal_max"]:
+        qc_flags.append(f"QC_DRIFT_DG ({drift_dg:.2f} > {MD30_QC_THRESHOLDS['half_drift_dG_kcal_max']:.1f} kcal/mol)")
+    if drift_pkt is not None and drift_pkt > MD30_QC_THRESHOLDS["half_drift_pkt_A_max"]:
+        qc_flags.append(f"QC_DRIFT_PKT ({drift_pkt:.3f} > {MD30_QC_THRESHOLDS['half_drift_pkt_A_max']:.2f} A)")
+    if rep_sd_dg is not None and rep_sd_dg > MD30_QC_THRESHOLDS["rep_sd_dG_info_max"]:
+        qc_info_flags.append(f"QC_INFO_HIGH_REP_SD ({rep_sd_dg:.2f} kcal/mol)")
+    if n_reps is not None and n_reps < 3:
+        qc_info_flags.append(f"QC_INFO_LT3_REPS (n={n_reps})")
+    qc_pass = len(qc_flags) == 0
+
+    # Continuous comp30 scores (frozen gamma-27 normalization)
+    val_map = {
+        "anc_cb_cos": cb,
+        "anc_strain_kcal": st,
+        "md30_dG_plus_strain_mean_kcal": dgs,
+        "md30_dual_anchor_occ_mean": occ,
+        "md30_nt_rmsd_mean_A": nt,
+        "md30_lobe_open_mean_dA": lobe,
+    }
+
+    def _calc_comp30(spec: dict[str, tuple[float, float, float]]) -> float | None:
+        tot = 0.0
+        for fk, (mu, sd, sgn) in spec.items():
+            v = val_map.get(fk)
+            if v is None:
+                return None
+            tot += ((v - mu) / sd) * sgn
+        return round(float(tot), 4)
+
+    comp30_full = _calc_comp30(COMP30_NORM_GAMMA27["full"])
+    comp30_pure = _calc_comp30(COMP30_NORM_GAMMA27["pure"])
+
+    lights = {
+        "dual_anchor_occ": {
+            "value": round(occ, 3) if occ is not None else None,
+            "threshold": f"≥ {c_occ['green_min']:.2f} (R < {c_occ['red_max']:.2f})",
+            "status": st_occ,
+        },
+        "nt_rmsd_mean_A": {
+            "value": round(nt, 3) if nt is not None else None,
+            "threshold": f"≤ {c_nt['green_max']:.2f} Å (R > {c_nt['red_min']:.2f})",
+            "status": st_nt,
+        },
+        "dG_plus_strain_kcal": {
+            "value": round(dgs, 2) if dgs is not None else None,
+            "threshold": f"≤ {c_dgs['green_max']:.1f} (R > {c_dgs['red_min']:.1f})",
+            "status": st_dgs,
+        },
+        "lobe_open_dA": {
+            "value": round(lobe, 3) if lobe is not None else None,
+            "threshold": f"≤ +{c_lobe['green_max']:.2f} Å (R > +{c_lobe['red_min']:.2f})",
+            "status": st_lobe,
+        },
+        "anc_strain_guard": {
+            "value": round(st, 2) if st is not None else None,
+            "threshold": f"≤ {c_sg['amber_min']:.1f} kcal/mol",
+            "status": st_strain,
+        },
+    }
+
+    eval_statuses = [v["status"] for v in lights.values() if v["status"] != "pending"]
+    n_red = sum(1 for s in eval_statuses if s == "red")
+    n_amber = sum(1 for s in eval_statuses if s == "amber")
+    n_green = sum(1 for s in eval_statuses if s == "green")
+
+    qc_downgraded_green = False
+    if anchor_type == "no_free_nterm":
+        l3_light = "red"
+    elif n_red >= 1:
+        l3_light = "red"
+    elif n_amber == 0 and n_green >= 2:
+        if qc_pass:
+            l3_light = "green"
+        else:
+            l3_light = "amber"
+            qc_downgraded_green = True
+    else:
+        l3_light = "amber"
+
+    return {
+        "profile": prof_key,
+        "l3_light": l3_light,
+        "n_evaluated": len(eval_statuses),
+        "n_green": n_green,
+        "n_amber": n_amber,
+        "n_red": n_red,
+        "lights": lights,
+        "red_reasons": red_reasons,
+        "amber_reasons": amber_reasons,
+        "qc": {
+            "qc_pass": qc_pass,
+            "qc_downgraded_green": qc_downgraded_green,
+            "qc_flags": qc_flags,
+            "qc_info_flags": qc_info_flags,
+            "half_drift_dG_kcal": round(drift_dg, 2) if drift_dg is not None else None,
+            "half_drift_pkt_A": round(drift_pkt, 3) if drift_pkt is not None else None,
+            "rep_sd_dG_kcal": round(rep_sd_dg, 2) if rep_sd_dg is not None else None,
+            "n_reps": n_reps,
+        },
+        "comp30_full": comp30_full,
+        "comp30_pure": comp30_pure,
+        "metrics": md30,
+    }
+
+
+def evaluate_matched_pair_delta(
+    cand_md30_raw: dict[str, Any] | None,
+    ref_md30_raw: dict[str, Any] | None = None,
+    ref_name: str | None = None,
+    cand_name: str | None = None,
+) -> dict[str, Any] | None:
+    """Compute dual-baseline Delta: (1) vs gamma-12 active cohort median, (2) vs matched parent reference (SAR advisory)."""
+    cand = normalize_md30_dict(cand_md30_raw)
+    if cand is None:
+        return None
+
+    def _diff(a: float | None, b: float | None, ndigits: int = 3) -> float | None:
+        if a is None or b is None:
+            return None
+        return round(float(a - b), ndigits)
+
+    delta_cohort = {
+        "baseline_name": "gamma12_active_median",
+        "d_dG_plus_strain_kcal": _diff(cand["md30_dG_plus_strain_mean_kcal"], MD30_ACTIVE_COHORT_BASELINE["dG_plus_strain_kcal"], 2),
+        "d_pocket_rmsd_A": _diff(cand["md30_pocket_rmsd_mean_A"], MD30_ACTIVE_COHORT_BASELINE["pocket_rmsd_A"], 3),
+        "d_nt_rmsd_A": _diff(cand["md30_nt_rmsd_mean_A"], MD30_ACTIVE_COHORT_BASELINE["nt_rmsd_A"], 3),
+        "d_lobe_open_dA": _diff(cand["md30_lobe_open_mean_dA"], MD30_ACTIVE_COHORT_BASELINE["lobe_open_dA"], 3),
+        "d_dual_anchor_occ": _diff(cand["md30_dual_anchor_occ_mean"], MD30_ACTIVE_COHORT_BASELINE["dual_anchor_occ"], 3),
+    }
+
+    is_self = bool(cand_name and ref_name and cand_name.strip().lower() == ref_name.strip().lower())
+    ref = normalize_md30_dict(ref_md30_raw) if (ref_md30_raw and not is_self) else None
+    if ref is None:
+        return {
+            "ref_name": ref_name,
+            "is_self_reference": is_self,
+            "delta_cohort": delta_cohort,
+            "delta_parent": None,
+            "sar_cliff_level": "SELF_REF" if is_self else "NO_REF",
+            "sar_reasons": [],
+        }
+
+    dp = {
+        "d_dG_plus_strain_kcal": _diff(cand["md30_dG_plus_strain_mean_kcal"], ref["md30_dG_plus_strain_mean_kcal"], 2),
+        "d_pocket_rmsd_A": _diff(cand["md30_pocket_rmsd_mean_A"], ref["md30_pocket_rmsd_mean_A"], 3),
+        "d_nt_rmsd_A": _diff(cand["md30_nt_rmsd_mean_A"], ref["md30_nt_rmsd_mean_A"], 3),
+        "d_lobe_open_dA": _diff(cand["md30_lobe_open_mean_dA"], ref["md30_lobe_open_mean_dA"], 3),
+        "d_dual_anchor_occ": _diff(cand["md30_dual_anchor_occ_mean"], ref["md30_dual_anchor_occ_mean"], 3),
+        "d_strain_kcal": _diff(cand["anc_strain_kcal"], ref["anc_strain_kcal"], 2),
+    }
+
+    mp = MD30_MATCHED_PAIR_THRESHOLDS
+    reasons: list[str] = []
+    severe = False
+    moderate = False
+    if dp["d_dG_plus_strain_kcal"] is not None and dp["d_dG_plus_strain_kcal"] >= mp["severe_d_dG_plus_strain_kcal"]:
+        severe = True
+        reasons.append(f"Δ(dG+strain)={dp['d_dG_plus_strain_kcal']:+.1f} ≥ +{mp['severe_d_dG_plus_strain_kcal']:.0f} kcal/mol")
+    if dp["d_nt_rmsd_A"] is not None and dp["d_nt_rmsd_A"] >= mp["severe_d_nt_rmsd_A"]:
+        severe = True
+        reasons.append(f"Δnt_rmsd={dp['d_nt_rmsd_A']:+.2f} ≥ +{mp['severe_d_nt_rmsd_A']:.2f} Å")
+    if dp["d_dual_anchor_occ"] is not None and dp["d_dual_anchor_occ"] <= mp["severe_d_dual_occ"]:
+        severe = True
+        reasons.append(f"Δdual_occ={dp['d_dual_anchor_occ']:+.2f} ≤ {mp['severe_d_dual_occ']:+.2f}")
+
+    if (
+        not severe
+        and dp["d_dG_plus_strain_kcal"] is not None
+        and dp["d_pocket_rmsd_A"] is not None
+        and dp["d_dG_plus_strain_kcal"] >= mp["moderate_d_dG_plus_strain_kcal"]
+        and dp["d_pocket_rmsd_A"] >= mp["moderate_d_pkt_rmsd_A"]
+    ):
+        moderate = True
+        reasons.append(f"Δ(dG+strain)={dp['d_dG_plus_strain_kcal']:+.1f} & Δpkt_rmsd={dp['d_pocket_rmsd_A']:+.2f} Å")
+
+    level = "CLIFF_SEVERE" if severe else ("CLIFF_MODERATE" if moderate else "NONE")
+    return {
+        "ref_name": ref_name,
+        "is_self_reference": False,
+        "delta_cohort": delta_cohort,
+        "delta_parent": dp,
+        "sar_cliff_level": level,
+        "sar_reasons": reasons,
+    }
+
+
+def combine_three_tier_verdict(
+    layer2: dict[str, Any] | None = None,
+    layer3: dict[str, Any] | None = None,
+    pair_delta: dict[str, Any] | None = None,
+    track_a_prob: float | None = None,
+    ad_light: str | None = None,
+    anchor_type: str = "gamma_zwitterion",
+    profile: str = "balanced",
+    strict_sar_parent: bool = False,
+) -> dict[str, Any]:
+    """Unified 3-tier decision combiner (Layer 1 2D -> Layer 2 comp2/comp3 -> Layer 3 30ns x 3 MD + SAR Delta)."""
+    p2d = _to_float(track_a_prob)
+    pass_2d = bool(p2d >= LAYER2_CUTOFFS["track_a_2d_min"]) if p2d is not None else None
+
+    l2 = layer2 or {}
+    l2_light = l2.get("active_light") or "pending"
+    has_24ps = l2.get("comp3") is not None
+    has_md30 = layer3 is not None
+
+    rescued_by_md30 = False
+    caught_by_md30 = False
+    sar_escalated = False
+
+    if anchor_type == "no_free_nterm":
+        final_light = "red"
+        verdict_code = "anchor_blocked"
+        decision_layer = "ANCHOR_BLOCKED"
+        action = "BLOCKED_NTERM"
+    elif has_md30:
+        decision_layer = "L3_MD30"
+        l3_light = layer3["l3_light"]
+        if l3_light == "red":
+            final_light = "red"
+            if l2_light in ("green", "amber"):
+                caught_by_md30 = True
+        elif l2_light == "red" and l3_light != "green":
+            final_light = "red"
+        elif l3_light == "green":
+            final_light = "green"
+            if l2_light == "red":
+                rescued_by_md30 = True
+        else:
+            final_light = "amber"
+
+        # Optional strict SAR parent escalation (disabled by default to avoid rejecting moderate-potency actives)
+        if strict_sar_parent and pair_delta and pair_delta.get("sar_cliff_level") == "CLIFF_SEVERE":
+            if final_light == "amber":
+                final_light = "red"
+                sar_escalated = True
+            elif final_light == "green":
+                final_light = "amber"
+                sar_escalated = True
+
+        if anchor_type == "alpha_peptide" and final_light != "red":
+            verdict_code = "non_gamma_caution"
+        elif final_light == "green":
+            verdict_code = "pass_all_4"
+        elif final_light == "red":
+            verdict_code = "cliff_alert"
+        else:
+            verdict_code = "borderline_stress"
+        action = (
+            "REJECT_PHYSICAL_CLIFF" if final_light == "red"
+            else ("RESCUE_3D_CHECK_2D" if (final_light == "green" and pass_2d is False) else ("PRIORITY_SYNTHESIS" if final_light == "green" else "REVIEW_AMBER"))
+        )
+    else:
+        decision_layer = "L2_COMP3_24PS" if has_24ps else "L2_COMP2_STAGE_A"
+        final_light = l2_light if l2_light in ("green", "amber", "red") else "amber"
+        if anchor_type == "alpha_peptide" and final_light != "red":
+            verdict_code = "non_gamma_caution"
+        elif final_light == "red":
+            verdict_code = "cliff_alert"
+        elif final_light == "green":
+            verdict_code = "pass_all_4" if has_24ps else "pass_stage_a"
+        else:
+            verdict_code = "borderline_stress"
+        action = (
+            "REJECT_PHYSICAL_CLIFF" if final_light == "red"
+            else ("PRIORITY_STAGE_B_OR_SYNTHESIS" if final_light == "green" else "REVIEW_AMBER")
+        )
+
+    cascade_2d_comp3 = (
+        bool(pass_2d and l2.get("cascade_comp3_pass"))
+        if (pass_2d is not None and l2.get("cascade_comp3_pass") is not None)
+        else None
+    )
+
+    rec_zh_map = {
+        "PRIORITY_SYNTHESIS": "绿灯优先推荐：通过平衡态物理滤网与收敛 QC，可优先进入湿实验合成/验证。",
+        "PRIORITY_STAGE_B_OR_SYNTHESIS": "Layer 2 绿灯通过：冻结连续综合分优异，可进入 24ps/30ns 显式水精修或优先备选。",
+        "RESCUE_3D_CHECK_2D": "3D 物理绿灯（2D 评分偏低）：可能为 2D 漏报活性肽，建议结合骨架与感官分复核。",
+        "REVIEW_AMBER": "黄灯灰区复核：存在中度应力、收敛漂移或边界特征，建议与同母核参比对照后再决策。",
+        "REJECT_PHYSICAL_CLIFF": "红灯高危悬崖淘汰：检测到脱锚、构象应变/结合能恶化或 VFT 瓣膜张开，高概率 2D 假阳性。",
+        "BLOCKED_NTERM": "N-端游离头基受阻：不适用经典正构 L-Trp 锚定路径。",
+    }
+    rec_en_map = {
+        "PRIORITY_SYNTHESIS": "Green priority lead: passed equilibrium physical filter and convergence QC; prioritize for synthesis.",
+        "PRIORITY_STAGE_B_OR_SYNTHESIS": "Layer 2 green pass: strong frozen composite score; advance to MD refinement or top shortlist.",
+        "RESCUE_3D_CHECK_2D": "3D green despite low 2D score: candidate 2D false-negative rescue; review scaffold & sensory rank.",
+        "REVIEW_AMBER": "Amber review zone: moderate stress, convergence drift, or borderline score; compare with parent reference.",
+        "REJECT_PHYSICAL_CLIFF": "Red cliff reject: anchor collapse, net energy penalty, or VFT lobe opening; high-risk 2D false positive.",
+        "BLOCKED_NTERM": "Free N-terminus blocked: canonical L-Trp orthosteric anchoring unavailable.",
+    }
+
+    return {
+        "profile": profile if profile in MD30_PROFILES else "balanced",
+        "decision_layer": decision_layer,
+        "final_light": final_light,
+        "verdict_code": verdict_code,
+        "action": action,
+        "rescued_by_md30": rescued_by_md30,
+        "caught_by_md30": caught_by_md30,
+        "sar_escalated": sar_escalated,
+        "layer1_2d": {
+            "casr_prob": round(p2d, 4) if p2d is not None else None,
+            "ad_light": ad_light,
+            "pass_2d_0610": pass_2d,
+            "cascade_2d_comp3_pass": cascade_2d_comp3,
+        },
+        "layer2": l2,
+        "layer3_md30": layer3,
+        "layer3b_pair_delta": pair_delta,
+        "recommendation_zh": rec_zh_map[action],
+        "recommendation_en": rec_en_map[action],
+    }
 
 
 def evaluate_four_lights(
@@ -330,61 +981,124 @@ def evaluate_four_lights(
     md_pocket_rmsd_A: float | None = None,
     md_nt_rmsd_final: float | None = None,
     anchor_type: str = "gamma_zwitterion",
+    md30: dict[str, Any] | None = None,
+    pair_delta: dict[str, Any] | None = None,
+    track_a_prob: float | None = None,
+    ad_light: str | None = None,
+    profile: str = "balanced",
+    strict_sar_parent: bool = False,
 ) -> dict[str, Any]:
+    """Evaluate calibrated 3-tier verdict while preserving legacy 4-light telemetry for backward compatibility."""
     lights = {
         "anc_cb_cos": {
-            "value": round(float(anc_cb_cos), 3) if anc_cb_cos is not None else None,
-            "threshold": "≥ 0.95",
+            "value": round(float(anc_cb_cos), 3) if _to_float(anc_cb_cos) is not None else None,
+            "threshold": "≥ 0.95 (μ=0.953)",
             "status": _light_status("anc_cb_cos", anc_cb_cos),
         },
         "anc_strain_kcal": {
-            "value": round(float(anc_strain_kcal), 2) if anc_strain_kcal is not None else None,
-            "threshold": "≤ 18.0 kcal/mol",
+            "value": round(float(anc_strain_kcal), 2) if _to_float(anc_strain_kcal) is not None else None,
+            "threshold": "≤ 18.0 kcal/mol (μ=20.6)",
             "status": _light_status("anc_strain_kcal", anc_strain_kcal),
         },
         "md_pocket_rmsd_A": {
-            "value": round(float(md_pocket_rmsd_A), 3) if md_pocket_rmsd_A is not None else None,
-            "threshold": "≤ 1.08 Å",
+            "value": round(float(md_pocket_rmsd_A), 3) if _to_float(md_pocket_rmsd_A) is not None else None,
+            "threshold": "24ps ≤ 1.08 Å (μ=1.073)",
             "status": _light_status("md_pocket_rmsd_A", md_pocket_rmsd_A),
         },
         "md_nt_rmsd_final": {
-            "value": round(float(md_nt_rmsd_final), 3) if md_nt_rmsd_final is not None else None,
-            "threshold": "≤ 1.00 Å",
+            "value": round(float(md_nt_rmsd_final), 3) if _to_float(md_nt_rmsd_final) is not None else None,
+            "threshold": "24ps ≤ 1.00 Å (参考)",
             "status": _light_status("md_nt_rmsd_final", md_nt_rmsd_final),
         },
     }
 
     statuses = [v["status"] for v in lights.values()]
     evaluated = [s for s in statuses if s != "pending"]
-    n_green = sum(1 for s in evaluated if s == "green")
-    n_amber = sum(1 for s in evaluated if s == "amber")
-    n_red = sum(1 for s in evaluated if s == "red")
+    legacy_n_green = sum(1 for s in evaluated if s == "green")
+    legacy_n_amber = sum(1 for s in evaluated if s == "amber")
+    legacy_n_red = sum(1 for s in evaluated if s == "red")
     has_md = lights["md_pocket_rmsd_A"]["status"] != "pending"
 
     if anchor_type == "no_free_nterm":
-        code = "anchor_blocked"
+        legacy_code = "anchor_blocked"
     elif anchor_type == "alpha_peptide":
-        code = "non_gamma_caution" if n_red == 0 else "cliff_alert"
-    elif n_red > 0:
-        code = "cliff_alert"
-    elif n_amber > 0:
-        code = "borderline_stress"
-    elif has_md and n_green == 4:
-        code = "pass_all_4"
-    elif (not has_md) and n_green == 2:
-        code = "pass_stage_a"
+        legacy_code = "non_gamma_caution" if legacy_n_red == 0 else "cliff_alert"
+    elif legacy_n_red > 0:
+        legacy_code = "cliff_alert"
+    elif legacy_n_amber > 0:
+        legacy_code = "borderline_stress"
+    elif has_md and legacy_n_green == 4:
+        legacy_code = "pass_all_4"
+    elif (not has_md) and legacy_n_green == 2:
+        legacy_code = "pass_stage_a"
     else:
-        code = "borderline_stress"
+        legacy_code = "borderline_stress"
+
+    # Calibrated Layer 2 + Layer 3 + Layer 3B 3-tier evaluation
+    l2 = compute_comp2_comp3(anc_cb_cos, anc_strain_kcal, md_pocket_rmsd_A, md_nt_rmsd_final)
+    l3 = (
+        evaluate_md30_verdict(md30, anc_cb_cos=anc_cb_cos, anc_strain_kcal=anc_strain_kcal, profile=profile, anchor_type=anchor_type)
+        if md30 is not None
+        else None
+    )
+    three_tier = combine_three_tier_verdict(
+        layer2=l2,
+        layer3=l3,
+        pair_delta=pair_delta,
+        track_a_prob=track_a_prob,
+        ad_light=ad_light,
+        anchor_type=anchor_type,
+        profile=profile,
+        strict_sar_parent=strict_sar_parent,
+    )
+
+    # Active counts reflect Layer 3 (30ns MD) when present, else Layer 2 / legacy diagnostic lights
+    if l3 is not None:
+        n_eval = l3["n_evaluated"]
+        n_green = l3["n_green"]
+        n_amber = l3["n_amber"]
+        n_red = l3["n_red"]
+    else:
+        n_eval = len(evaluated)
+        n_green = legacy_n_green
+        n_amber = legacy_n_amber
+        n_red = legacy_n_red
 
     return {
-        "verdict_code": code,
+        "verdict_code": three_tier["verdict_code"],
+        "final_light": three_tier["final_light"],
+        "decision_layer": three_tier["decision_layer"],
+        "action": three_tier["action"],
+        "profile": three_tier["profile"],
         "has_stage_b_md": has_md,
+        "has_md30": l3 is not None,
         "anchor_type": anchor_type,
-        "n_evaluated": len(evaluated),
+        "n_evaluated": n_eval,
         "n_green": n_green,
         "n_amber": n_amber,
         "n_red": n_red,
+        "comp2": l2["comp2"],
+        "comp2_light": l2["comp2_light"],
+        "comp3": l2["comp3"],
+        "comp3_light": l2["comp3_light"],
+        "cascade_comp3_pass": l2["cascade_comp3_pass"],
+        "comp30_full": l3["comp30_full"] if l3 else None,
+        "comp30_pure": l3["comp30_pure"] if l3 else None,
+        "qc_pass": l3["qc"]["qc_pass"] if l3 else None,
+        "qc_flags": l3["qc"]["qc_flags"] if l3 else [],
+        "sar_cliff_level": pair_delta["sar_cliff_level"] if pair_delta else None,
+        "rescued_by_md30": three_tier["rescued_by_md30"],
+        "caught_by_md30": three_tier["caught_by_md30"],
+        "recommendation_zh": three_tier["recommendation_zh"],
+        "recommendation_en": three_tier["recommendation_en"],
         "lights": lights,
+        "three_tier": three_tier,
+        "legacy_4light": {
+            "verdict_code": legacy_code,
+            "n_green": legacy_n_green,
+            "n_amber": legacy_n_amber,
+            "n_red": legacy_n_red,
+        },
     }
 
 
@@ -1686,7 +2400,13 @@ class Structure3DLibrary:
         self.p15_by_tag: dict[str, dict[str, Any]] = {}
         self.p15_by_smiles: dict[str, dict[str, Any]] = {}
         self.p15_by_sid: dict[str, dict[str, Any]] = {}
+        self.md30_rows: list[dict[str, Any]] = []
+        self.md30_by_tag: dict[str, dict[str, Any]] = {}
+        self.md30_by_sid: dict[str, dict[str, Any]] = {}
+        self.md30_by_smiles: dict[str, dict[str, Any]] = {}
+        self.oof_by_sid: dict[str, float] = {}
         self.report: dict[str, Any] = {}
+        self.md30_report: dict[str, Any] = {}
         self._water_cache_mem: dict[str, dict[str, Any]] = {}
         self._load()
 
@@ -1702,6 +2422,25 @@ class Structure3DLibrary:
         if bundle is not None:
             self._water_cache_mem[cliff_tag] = bundle
         return bundle
+
+    def get_reference_md30(self, ref_spec: str = "auto", residue_len: int | None = None) -> tuple[str | None, dict[str, Any] | None]:
+        """Resolve a parent reference peptide (auto: g-EV for len<=2 else g-EVG, or custom sample_id/cliff_tag)."""
+        spec = (ref_spec or "auto").strip()
+        if spec.lower() in ("none", "off", ""):
+            return None, None
+        if spec.lower() == "auto":
+            ref_name = "g-EV" if (residue_len is not None and residue_len <= 2) else "g-EVG"
+        else:
+            ref_name = spec
+        rec = self.md30_by_sid.get(ref_name) or self.md30_by_tag.get(ref_name)
+        if rec is None:
+            low = ref_name.lower()
+            for sid, r in self.md30_by_sid.items():
+                if sid.lower() == low:
+                    rec = r
+                    ref_name = sid
+                    break
+        return (ref_name, rec["md30"]) if rec else (ref_name, None)
 
     def _load(self) -> None:
         p1_path = DATA_3D_DIR / "p1_docking_library.csv"
@@ -1723,8 +2462,9 @@ class Structure3DLibrary:
                         "min_nt_rmsd": round(float(r["d3_vft_nt_rmsd_min"]), 2),
                     })
 
-        # Map neutral canonical SMILES from casr_clean.csv for instant query-to-precomputed matching
+        # Map neutral canonical SMILES from casr_clean.csv & Track A OOF probabilities
         sid_to_smi: dict[str, str] = {}
+        sid_to_len: dict[str, int] = {}
         casr_path = ROOT / "data" / "casr_clean.csv"
         if casr_path.is_file():
             with casr_path.open("r", encoding="utf-8-sig", newline="") as f:
@@ -1733,12 +2473,39 @@ class Structure3DLibrary:
                     m = Chem.MolFromSmiles(smi_raw)
                     if m is not None:
                         sid_to_smi[r["sample_id"]] = Chem.MolToSmiles(m, isomericSmiles=True, canonical=True)
+                    rlen = _to_float(r.get("residue_len"))
+                    if rlen is not None:
+                        sid_to_len[r["sample_id"]] = int(rlen)
+
+        oof_path = ROOT / "data" / "casr_oof_predictions.csv"
+        if oof_path.is_file():
+            with oof_path.open("r", encoding="utf-8-sig", newline="") as f:
+                for r in csv.DictReader(f):
+                    pv = _to_float(r.get("oof_prob_best"))
+                    if pv is not None:
+                        self.oof_by_sid[r["sample_id"]] = round(pv, 4)
+
+        # Load 30 ns x 3 master benchmark table (84 trajectories across all 28 P1.5 cliff peptides)
+        raw_md30_by_tag: dict[str, dict[str, Any]] = {}
+        raw_md30_by_sid: dict[str, dict[str, Any]] = {}
+        md30_path = DATA_3D_DIR / "all28_30ns_x3_master_table.csv"
+        if md30_path.is_file():
+            with md30_path.open("r", encoding="utf-8-sig", newline="") as f:
+                for r in csv.DictReader(f):
+                    md_norm = normalize_md30_dict(r)
+                    if md_norm is None:
+                        continue
+                    tag = r["cliff_tag"].strip()
+                    sid = r["sample_id"].strip()
+                    raw_md30_by_tag[tag] = {"row": r, "md30": md_norm}
+                    raw_md30_by_sid[sid] = {"row": r, "md30": md_norm}
 
         water_tags = self.available_water_tags()
         p15_path = DATA_3D_DIR / "p15_cliff_library.csv"
         if p15_path.is_file():
             with p15_path.open("r", encoding="utf-8-sig", newline="") as f:
                 for r in csv.DictReader(f):
+                    tag = r["cliff_tag"]
                     sid = r["sample_id"]
                     smi = sid_to_smi.get(sid, "")
                     anc_cb = float(r["anc_cb_cos"])
@@ -1747,15 +2514,45 @@ class Structure3DLibrary:
                     nt_f = float(r["md_nt_rmsd_final"])
                     is_alpha = sid.startswith("a-") or sid.startswith("α-")
                     anchor_type = "alpha_peptide" if is_alpha else "gamma_zwitterion"
-                    verdict = evaluate_four_lights(anc_cb, anc_st, pkt_r, nt_f, anchor_type=anchor_type)
+                    oof_p = self.oof_by_sid.get(sid)
+
+                    md30_entry = raw_md30_by_tag.get(tag) or raw_md30_by_sid.get(sid)
+                    md30_dict = md30_entry["md30"] if md30_entry else None
+                    res_len = sid_to_len.get(sid)
+                    if res_len is None:
+                        res_clean = re.sub(r"\[[^\]]+\]", "X", r["residues"])
+                        res_len = len(res_clean)
+                    pair_delta = None
+                    if md30_dict is not None:
+                        ref_name = "g-EV" if res_len <= 2 else "g-EVG"
+                        ref_ent = raw_md30_by_sid.get(ref_name)
+                        pair_delta = evaluate_matched_pair_delta(
+                            md30_dict,
+                            ref_md30_raw=ref_ent["md30"] if ref_ent else None,
+                            ref_name=ref_name,
+                            cand_name=sid,
+                        )
+
+                    verdict = evaluate_four_lights(
+                        anc_cb,
+                        anc_st,
+                        pkt_r,
+                        nt_f,
+                        anchor_type=anchor_type,
+                        md30=md30_dict,
+                        pair_delta=pair_delta,
+                        track_a_prob=oof_p,
+                    )
                     rec = {
-                        "cliff_tag": r["cliff_tag"],
+                        "cliff_tag": tag,
                         "sample_id": sid,
                         "residues": r["residues"],
+                        "residue_len": res_len,
                         "smiles": smi,
                         "cliff_family": r["cliff_family"],
                         "cohort_role": r["cohort_role"],
                         "casr_y": int(r["casr_y"]),
+                        "oof_prob_2d": oof_p,
                         "n_heavy": int(r["n_heavy"]),
                         "anchor_type": anchor_type,
                         "anc_cb_cos": round(anc_cb, 3),
@@ -1776,18 +2573,52 @@ class Structure3DLibrary:
                         "md_lobe_open_dA": round(float(r["md_lobe_open_dA"]), 3),
                         "md_dual_anchor_occ": round(float(r["md_dual_anchor_occ"]), 2),
                         "md_pocket_waters_35A": round(float(r["md_pocket_waters_35A"]), 2),
-                        "has_water_cache": r["cliff_tag"] in water_tags,
+                        "has_water_cache": tag in water_tags,
+                        "has_md30": md30_dict is not None,
+                        "md30": md30_dict,
+                        "pair_delta": pair_delta,
+                        "comp2": verdict["comp2"],
+                        "comp3": verdict["comp3"],
+                        "comp30_full": verdict["comp30_full"],
                         "verdict": verdict,
                     }
                     self.p15_rows.append(rec)
-                    self.p15_by_tag[r["cliff_tag"]] = rec
+                    self.p15_by_tag[tag] = rec
                     self.p15_by_sid[sid] = rec
                     if smi:
                         self.p15_by_smiles[smi] = rec
+                    if md30_dict is not None:
+                        md30_row = {
+                            "cliff_tag": tag,
+                            "sample_id": sid,
+                            "residues": r["residues"],
+                            "residue_len": res_len,
+                            "cliff_family": r["cliff_family"],
+                            "cohort_role": r["cohort_role"],
+                            "casr_y": int(r["casr_y"]),
+                            "oof_prob_2d": oof_p,
+                            "anchor_type": anchor_type,
+                            "has_water_cache": tag in water_tags,
+                            "comp2": verdict["comp2"],
+                            "comp3": verdict["comp3"],
+                            "comp30_full": verdict["comp30_full"],
+                            "comp30_pure": verdict["comp30_pure"],
+                            "md30": md30_dict,
+                            "pair_delta": pair_delta,
+                            "verdict": verdict,
+                        }
+                        self.md30_rows.append(md30_row)
+                        self.md30_by_tag[tag] = md30_row
+                        self.md30_by_sid[sid] = md30_row
+                        if smi:
+                            self.md30_by_smiles[smi] = md30_row
 
         rep_path = DATA_3D_DIR / "p15_mechanistic_report.json"
         if rep_path.is_file():
             self.report = json.loads(rep_path.read_text(encoding="utf-8"))
+        md30_rep_path = DATA_3D_DIR / "all28_30ns_x3_evaluation.json"
+        if md30_rep_path.is_file():
+            self.md30_report = json.loads(md30_rep_path.read_text(encoding="utf-8"))
 
     def build_precomputed_result(self, rec: dict[str, Any]) -> dict[str, Any]:
         tag = rec["cliff_tag"]
@@ -1812,6 +2643,7 @@ class Structure3DLibrary:
             "cohort_role": rec["cohort_role"],
             "cliff_family": rec["cliff_family"],
             "casr_y": rec["casr_y"],
+            "oof_prob_2d": rec.get("oof_prob_2d"),
             "smiles": rec["smiles"],
             "n_heavy": rec["n_heavy"],
             "anchor_found": True,
@@ -1841,6 +2673,8 @@ class Structure3DLibrary:
                 "md_pocket_waters_35A": rec["md_pocket_waters_35A"],
                 "gpu_name": "NVIDIA GeForce GTX 1660 Ti (Precomputed P1.5 Benchmark)",
             },
+            "md30": rec.get("md30"),
+            "pair_delta": rec.get("pair_delta"),
             "ligand_sdf": lig_sdf,
             "receptor_pocket_pdb": pocket_pdb,
             "native_trp_pdb": self.native_trp_5k5s,
@@ -1863,6 +2697,334 @@ def get_3d_library() -> Structure3DLibrary:
     if _LIB_SINGLETON is None:
         _LIB_SINGLETON = Structure3DLibrary()
     return _LIB_SINGLETON
+
+
+# ==================== 30 ns x 3 MD RESULT INGESTION & OPT-IN RUNNER / BUNDLE EXPORTER ====================
+
+def _aggregate_rep_summaries(tag: str, reps: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate multiple replicate summary.json dicts from run_colab_long_md.py into normalized md30 record."""
+    def _ms(key: str, ndigits: int = 3) -> tuple[float | None, float | None]:
+        vals = [_to_float(x.get(key)) for x in reps]
+        vals = [v for v in vals if v is not None]
+        if not vals:
+            return None, None
+        m = float(np.mean(vals))
+        sd = float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0
+        return round(m, ndigits), round(sd, ndigits)
+
+    def _mean_only(key: str, ndigits: int = 3) -> float | None:
+        vals = [_to_float(x.get(key)) for x in reps]
+        vals = [v for v in vals if v is not None]
+        return round(float(np.mean(vals)), ndigits) if vals else None
+
+    first = reps[0]
+    bb_m, bb_s = _ms("bb_rmsd_mean_A", 3)
+    pk_m, pk_s = _ms("pocket_rmsd_mean_A", 3)
+    nt_m, nt_s = _ms("nt_rmsd_mean_A", 3)
+    lobe_m, _ = _ms("lobe_open_mean_dA", 3)
+    occ_m, occ_s = _ms("dual_anchor_occ", 3)
+    dg_m, dg_s = _ms("dG_MMGBSA_mean_kcal", 2)
+    dgs_m, dgs_s = _ms("dG_plus_strain_kcal", 2)
+
+    anc_cb = _to_float(first.get("anc_cb_cos"))
+    anc_st = _to_float(first.get("anc_strain_kcal"))
+    if dgs_m is None and dg_m is not None and anc_st is not None:
+        dgs_m = round(dg_m + anc_st, 2)
+        dgs_s = dg_s
+
+    rec = {
+        "cliff_tag": first.get("cliff_tag") or tag,
+        "sample_id": first.get("sample_id") or tag,
+        "residues": first.get("residues") or "",
+        "cliff_family": first.get("cliff_family") or first.get("role") or "",
+        "cohort_role": first.get("cohort_role") or first.get("role") or "",
+        "casr_y": int(_to_float(first.get("casr_y"))) if _to_float(first.get("casr_y")) is not None else None,
+        "n_reps": len(reps),
+        "anc_cb_cos": anc_cb,
+        "anc_strain_kcal": anc_st,
+        "md30_bb_rmsd_mean_A": bb_m,
+        "md30_bb_rmsd_rep_sd_A": bb_s,
+        "md30_pocket_rmsd_mean_A": pk_m,
+        "md30_pocket_rmsd_rep_sd_A": pk_s,
+        "md30_pocket_rmsd_block_sem_A": _mean_only("pocket_rmsd_block_sem_A", 3),
+        "md30_nt_rmsd_mean_A": nt_m,
+        "md30_nt_rmsd_rep_sd_A": nt_s,
+        "md30_lobe_open_mean_dA": lobe_m,
+        "md30_dual_anchor_occ_mean": occ_m,
+        "md30_dual_anchor_occ_sd": occ_s,
+        "md30_dG_MMGBSA_mean_kcal": dg_m,
+        "md30_dG_MMGBSA_rep_sd_kcal": dg_s,
+        "md30_dG_MMGBSA_block_sem_kcal": _mean_only("dG_MMGBSA_block_sem_kcal", 2),
+        "md30_dG_plus_strain_mean_kcal": dgs_m,
+        "md30_dG_plus_strain_rep_sd_kcal": dgs_s,
+        "md30_half_drift_dG_kcal": _mean_only("convergence_half_drift_dG_kcal", 2),
+        "md30_half_drift_pkt_A": _mean_only("convergence_half_drift_pkt_A", 3),
+    }
+    return rec
+
+
+def load_md30_records(source_path: str | Path) -> list[dict[str, Any]]:
+    """Load 30 ns x 3 MD summaries from a directory of rep*/summary.json, a master/summary CSV, or a JSON file."""
+    p = Path(source_path)
+    if not p.exists():
+        raise FileNotFoundError(f"MD30 source not found: {p}")
+
+    records: list[dict[str, Any]] = []
+
+    if p.is_dir():
+        # Prefer rep*/summary.json hierarchy produced by run_colab_long_md.py
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for sp in sorted(p.rglob("summary.json")):
+            try:
+                data = json.loads(sp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if not isinstance(data, dict) or ("dG_MMGBSA_mean_kcal" not in data and "pocket_rmsd_mean_A" not in data):
+                continue
+            tag = str(data.get("cliff_tag") or sp.parent.parent.name or sp.parent.name)
+            grouped.setdefault(tag, []).append(data)
+        if grouped:
+            for tag, reps in grouped.items():
+                records.append(_aggregate_rep_summaries(tag, reps))
+            return records
+
+        # Fallback: check for known summary CSV / JSON inside the directory
+        for cand_name in ("all28_30ns_x3_master_table.csv", "long_md_summary_table.csv", "long_md_aggregate_summary.json"):
+            cp = p / cand_name
+            if cp.is_file():
+                return load_md30_records(cp)
+        raise ValueError(f"No replicate summary.json or MD30 summary CSV/JSON found under directory: {p}")
+
+    suf = p.suffix.lower()
+    if suf in (".csv", ".tsv"):
+        delim = "\t" if suf == ".tsv" else ","
+        with p.open("r", encoding="utf-8-sig", newline="") as f:
+            for idx, r in enumerate(csv.DictReader(f, delimiter=delim), start=1):
+                md_norm = normalize_md30_dict(r)
+                if md_norm is None:
+                    continue
+                sid = (r.get("sample_id") or r.get("query_id") or r.get("label") or r.get("cliff_tag") or f"MD{idx}").strip()
+                tag = (r.get("cliff_tag") or sid).strip()
+                cy = _to_float(r.get("casr_y"))
+                rec = {
+                    "cliff_tag": tag,
+                    "sample_id": sid,
+                    "residues": (r.get("residues") or "").strip(),
+                    "smiles": (r.get("smiles") or r.get("isomeric_smiles") or "").strip(),
+                    "cliff_family": (r.get("cliff_family") or r.get("role") or "").strip(),
+                    "cohort_role": (r.get("cohort_role") or r.get("role") or "").strip(),
+                    "casr_y": int(cy) if cy is not None else None,
+                    "md_pocket_rmsd_24ps_A": _pick_metric(r, "md_pocket_rmsd_A", "md24_pocket_rmsd_A"),
+                    "md_nt_rmsd_final_24ps_A": _pick_metric(r, "md_nt_rmsd_final", "md24_nt_rmsd_final"),
+                    "oof_prob_2d": _pick_metric(r, "oof_prob_best", "oof_prob_2d", "casr_prob"),
+                    **md_norm,
+                }
+                records.append(rec)
+        return records
+
+    if suf == ".json":
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            items = raw
+        elif isinstance(raw, dict):
+            # Support run_colab_long_md.py long_md_aggregate_summary.json ({tag: {"replicates": [...]}})
+            if raw and all(isinstance(v, dict) and "replicates" in v for v in raw.values()):
+                for tag, blk in raw.items():
+                    reps = blk.get("replicates") or []
+                    if reps:
+                        records.append(_aggregate_rep_summaries(tag, reps))
+                return records
+            if "records" in raw and isinstance(raw["records"], list):
+                items = raw["records"]
+            elif "results" in raw and isinstance(raw["results"], list):
+                items = raw["results"]
+            else:
+                items = [raw]
+        else:
+            raise ValueError(f"Unsupported JSON format in {p}")
+
+        for idx, it in enumerate(items, start=1):
+            if not isinstance(it, dict):
+                continue
+            md_src = it.get("md30") if isinstance(it.get("md30"), dict) else it
+            md_norm = normalize_md30_dict(md_src)
+            if md_norm is None:
+                continue
+            sid = str(it.get("sample_id") or it.get("query_id") or it.get("label") or it.get("cliff_tag") or f"MD{idx}").strip()
+            tag = str(it.get("cliff_tag") or sid).strip()
+            cy = _to_float(it.get("casr_y"))
+            records.append({
+                "cliff_tag": tag,
+                "sample_id": sid,
+                "residues": str(it.get("residues") or "").strip(),
+                "smiles": str(it.get("smiles") or it.get("isomeric_smiles") or "").strip(),
+                "cliff_family": str(it.get("cliff_family") or it.get("role") or "").strip(),
+                "cohort_role": str(it.get("cohort_role") or it.get("role") or "").strip(),
+                "casr_y": int(cy) if cy is not None else None,
+                "md_pocket_rmsd_24ps_A": _pick_metric(it, "md_pocket_rmsd_A", "md24_pocket_rmsd_A"),
+                "md_nt_rmsd_final_24ps_A": _pick_metric(it, "md_nt_rmsd_final", "md24_nt_rmsd_final"),
+                "oof_prob_2d": _pick_metric(it, "oof_prob_best", "oof_prob_2d", "casr_prob"),
+                **md_norm,
+            })
+        return records
+
+    raise ValueError(f"Unsupported MD30 file format '{p.suffix}' (expected directory, .csv, .tsv, or .json).")
+
+
+def prepare_md30_bundle(
+    stage_a_items: list[dict[str, Any]],
+    out_dir: str | Path,
+) -> dict[str, Any]:
+    """Export a self-contained 30 ns x 3 OpenMM MD bundle (WSL2 / Colab / Cloud GPU ready) from Stage A results."""
+    out_root = Path(out_dir)
+    lig_dir = out_root / "ligands"
+    lig_dir.mkdir(parents=True, exist_ok=True)
+
+    # Copy native TRP & runner script
+    trp_dst = out_root / "native_5K5S_TRP.pdb"
+    shutil.copy2(DATA_3D_DIR / "native_5K5S_TRP.pdb", trp_dst)
+    runner_src = ROOT / "scripts" / "run_colab_long_md.py"
+    if runner_src.is_file():
+        shutil.copy2(runner_src, out_root / "run_colab_long_md.py")
+
+    # Prepare clean pH 7.4 5K5S VFT receptor PDB (reuse pre-built bundle if sibling exists, else PDBFixer)
+    rec_dst = out_root / "5K5S_vft_clean_ph74.pdb"
+    sibling_rec = ROOT.parent / "cloud_md_bundle" / "5K5S_vft_clean_ph74.pdb"
+    rec_ready = False
+    if sibling_rec.is_file():
+        shutil.copy2(sibling_rec, rec_dst)
+        rec_ready = True
+    else:
+        try:
+            from openmm import app as mm_app
+
+            rc = _get_stage_b_receptor_cache()
+            with rec_dst.open("w", encoding="utf-8") as f:
+                mm_app.PDBFile.writeFile(rc["rec_top"], rc["rec_pos"], f, keepIds=True)
+            rec_ready = True
+        except Exception:
+            shutil.copy2(DATA_3D_DIR / "5K5S_chainA_vft.pdb", rec_dst)
+
+    manifest: list[dict[str, Any]] = []
+    xml_ready_n = 0
+    for idx, item in enumerate(stage_a_items, start=1):
+        res_a = item.get("result_3d") or item
+        if not res_a.get("anchor_found") or not res_a.get("ligand_sdf"):
+            continue
+        raw_id = str(item.get("query_id") or res_a.get("sample_id") or res_a.get("label") or f"cand_{idx:02d}")
+        safe_tag = re.sub(r"[^A-Za-z0-9_]+", "_", raw_id).strip("_")[:32] or f"cand_{idx:02d}"
+        rdmol = Chem.MolFromMolBlock(res_a["ligand_sdf"], removeHs=False)
+        if rdmol is None:
+            continue
+        _, anchor_info = _find_anchor_atoms(rdmol)
+        if anchor_info is None:
+            continue
+        n_idx, ca_idx, cooh_idxs, _ = anchor_info
+        lig_heavy_local = [a.GetIdx() for a in rdmol.GetAtoms() if a.GetAtomicNum() > 1]
+
+        pose_pdb_rel = f"ligands/{safe_tag}_pose.pdb"
+        pose_sdf_rel = f"ligands/{safe_tag}_pose.sdf"
+        (out_root / pose_sdf_rel).write_text(res_a["ligand_sdf"], encoding="utf-8")
+
+        ff_xml_rel: str | None = None
+        try:
+            from openmm import app as mm_app
+
+            lig_xml, lig_top, lig_pos = _openff_mol_to_openmm_xml(rdmol, "LIG")
+            ff_xml_rel = f"ligands/{safe_tag}_ff.xml"
+            (out_root / ff_xml_rel).write_text(lig_xml, encoding="utf-8")
+            with (out_root / pose_pdb_rel).open("w", encoding="utf-8") as f:
+                mm_app.PDBFile.writeFile(lig_top, lig_pos, f, keepIds=True)
+            xml_ready_n += 1
+        except Exception:
+            (out_root / pose_pdb_rel).write_text(mol_to_hetatm_pdb(rdmol, resname="LIG", chain="L", resseq=901), encoding="utf-8")
+
+        sa = res_a.get("stage_a") or {}
+        manifest.append({
+            "cliff_tag": safe_tag,
+            "sample_id": str(item.get("label") or res_a.get("label") or raw_id),
+            "residues": str(item.get("residues") or ""),
+            "smiles": str(res_a.get("smiles") or ""),
+            "casr_y": item.get("casr_y"),
+            "role": str(item.get("role") or "CLI_Candidate"),
+            "anc_cb_cos": float(sa.get("ens_cb_cos") or 0.0),
+            "anc_strain_kcal": float(sa.get("ens_strain_kcal") or 0.0),
+            "n_atoms": int(rdmol.GetNumAtoms()),
+            "n_heavy": int(len(lig_heavy_local)),
+            "n_idx": int(n_idx),
+            "ca_idx": int(ca_idx),
+            "cooh_idxs": [int(x) for x in cooh_idxs],
+            "lig_heavy_local": [int(x) for x in lig_heavy_local],
+            "ff_xml": ff_xml_rel,
+            "pose_pdb": pose_pdb_rel,
+            "pose_sdf": pose_sdf_rel,
+        })
+
+    manifest_path = out_root / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {
+        "bundle_dir": str(out_root),
+        "manifest_path": str(manifest_path),
+        "n_peptides": len(manifest),
+        "n_openff_xml_ready": xml_ready_n,
+        "receptor_ph74_ready": rec_ready,
+        "run_command_hint": (
+            f"python run_colab_long_md.py --bundle-dir \"{out_root}\" "
+            f"--work-dir \"{out_root / 'work'}\" --sync-dir \"{out_root / 'outputs'}\" "
+            f"--prod-ns 30.0 --reps 3"
+        ),
+    }
+
+
+def run_local_md30_for_peptide(
+    stage_a_res: dict[str, Any],
+    out_dir: str | Path,
+    query_id: str = "cand_01",
+    prod_ns: float = 30.0,
+    n_reps: int = 3,
+    equil_start_ns: float | None = None,
+) -> dict[str, Any]:
+    """Opt-in local GPU runner for long explicit-water MD (default 30 ns x 3 via run_colab_long_md.py)."""
+    caps = detect_capabilities()
+    if not caps["stage_b_gpu_md"]:
+        raise RuntimeError(f"Local GPU OpenMM/OpenFF stack unavailable for --run-md30: {caps['md_status_note']}")
+
+    out_root = Path(out_dir)
+    bundle_info = prepare_md30_bundle([{"query_id": query_id, "result_3d": stage_a_res}], out_root)
+    if bundle_info["n_peptides"] == 0 or bundle_info["n_openff_xml_ready"] == 0:
+        raise RuntimeError("Failed to parameterize ligand OpenFF Sage 2.2.1 + NAGL XML for local 30 ns MD.")
+
+    manifest = json.loads(Path(bundle_info["manifest_path"]).read_text(encoding="utf-8"))
+    tag = manifest[0]["cliff_tag"]
+    work_dir = out_root / "work"
+    sync_dir = out_root / "outputs"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    sync_dir.mkdir(parents=True, exist_ok=True)
+
+    eq_start = equil_start_ns if equil_start_ns is not None else (10.0 if prod_ns >= 15.0 else round(prod_ns * 0.33, 2))
+    cmd = [
+        sys.executable,
+        str(out_root / "run_colab_long_md.py"),
+        "--bundle-dir", str(out_root),
+        "--work-dir", str(work_dir),
+        "--sync-dir", str(sync_dir),
+        "--tags", tag,
+        "--prod-ns", str(float(prod_ns)),
+        "--reps", str(int(n_reps)),
+        "--equil-start-ns", str(float(eq_start)),
+        "--equil-end-ns", str(float(prod_ns)),
+    ]
+    proc = subprocess.run(cmd, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"run_colab_long_md.py exited with code {proc.returncode}")
+
+    recs = load_md30_records(sync_dir)
+    for r in recs:
+        if r.get("cliff_tag") == tag:
+            return r
+    if recs:
+        return recs[0]
+    raise RuntimeError(f"No replicate summary.json generated under {sync_dir}")
 
 
 # ==================== SESSION CACHE, BATCH PARSING/DEDUP & EXPORT ====================
@@ -2105,10 +3267,18 @@ def summarize_3d_batch_item(
         "source": None,
         "anchor_found": None,
         "verdict_code": None,
+        "final_light": None,
+        "decision_layer": None,
+        "comp2": None,
+        "comp3": None,
+        "comp30_full": None,
+        "qc_pass": None,
+        "sar_cliff_level": None,
         "n_green": 0,
         "n_amber": 0,
         "n_red": 0,
         "has_stage_b": False,
+        "has_md30": False,
         "has_explicit_water": False,
         "anc_cb_cos": None,
         "anc_strain_kcal": None,
@@ -2118,6 +3288,9 @@ def summarize_3d_batch_item(
         "md_pocket_waters_35A": None,
         "dG_MMGBSA_kcal": None,
         "dG_MMGBSA_plus_strain": None,
+        "md30_dG_plus_strain": None,
+        "md30_dual_anchor_occ": None,
+        "md30_lobe_open_dA": None,
         "elapsed_s": None,
     }
     if not result:
@@ -2126,16 +3299,25 @@ def summarize_3d_batch_item(
     v = result.get("verdict") or {}
     sa = result.get("stage_a") or {}
     sb = result.get("stage_b") or None
+    m30 = result.get("md30") or None
     ew = result.get("explicit_water")
     base.update({
         "label": result.get("label") or base["label"],
         "source": result.get("source"),
         "anchor_found": bool(result.get("anchor_found")),
         "verdict_code": v.get("verdict_code"),
+        "final_light": v.get("final_light"),
+        "decision_layer": v.get("decision_layer"),
+        "comp2": v.get("comp2"),
+        "comp3": v.get("comp3"),
+        "comp30_full": v.get("comp30_full"),
+        "qc_pass": v.get("qc_pass"),
+        "sar_cliff_level": v.get("sar_cliff_level"),
         "n_green": int(v.get("n_green", 0)),
         "n_amber": int(v.get("n_amber", 0)),
         "n_red": int(v.get("n_red", 0)),
         "has_stage_b": sb is not None,
+        "has_md30": m30 is not None,
         "has_explicit_water": bool(ew and ew.get("frames")),
         "anc_cb_cos": sa.get("ens_cb_cos"),
         "anc_strain_kcal": sa.get("ens_strain_kcal"),
@@ -2145,6 +3327,9 @@ def summarize_3d_batch_item(
         "md_pocket_waters_35A": sb.get("md_pocket_waters_35A") if sb else None,
         "dG_MMGBSA_kcal": sb.get("dG_MMGBSA_kcal") if sb else None,
         "dG_MMGBSA_plus_strain": sb.get("dG_MMGBSA_plus_strain") if sb else None,
+        "md30_dG_plus_strain": m30.get("md30_dG_plus_strain_mean_kcal") if m30 else None,
+        "md30_dual_anchor_occ": m30.get("md30_dual_anchor_occ_mean") if m30 else None,
+        "md30_lobe_open_dA": m30.get("md30_lobe_open_mean_dA") if m30 else None,
         "elapsed_s": result.get("elapsed_s"),
     })
     return base
@@ -2156,15 +3341,24 @@ _BATCH_3D_EXPORT_COLS = [
     ("smiles", "Isomeric SMILES"),
     ("status", "Status"),
     ("source", "Compute Source"),
-    ("verdict_code", "4-Light Verdict"),
-    ("anc_cb_cos", "Cbeta Cos (>=0.95)"),
-    ("anc_strain_kcal", "Anchored Strain (<=18 kcal/mol)"),
+    ("verdict_code", "3-Tier Verdict"),
+    ("final_light", "Traffic Light"),
+    ("decision_layer", "Decision Layer"),
+    ("comp2", "L2 comp2 (Stage A)"),
+    ("comp3", "L2 comp3 (Stage A+24ps)"),
+    ("anc_cb_cos", "Cbeta Cos"),
+    ("anc_strain_kcal", "Anchored Strain (kcal/mol)"),
     ("ens_local_vina", "Anchored Vina (kcal/mol)"),
-    ("md_pocket_rmsd_A", "MD Pocket RMSD (<=1.08 A)"),
-    ("md_nt_rmsd_final", "MD Final ntRMSD (<=1.00 A)"),
+    ("md_pocket_rmsd_A", "24ps Pocket RMSD (A)"),
+    ("md_nt_rmsd_final", "24ps Final ntRMSD (A)"),
     ("md_pocket_waters_35A", "MD Pocket H2O (3.5 A)"),
-    ("dG_MMGBSA_kcal", "MM-GBSA dG (kcal/mol)"),
-    ("dG_MMGBSA_plus_strain", "MM-GBSA + Strain (kcal/mol)"),
+    ("dG_MMGBSA_kcal", "24ps MM-GBSA dG (kcal/mol)"),
+    ("dG_MMGBSA_plus_strain", "24ps MM-GBSA + Strain"),
+    ("md30_dG_plus_strain", "30nsx3 dG + Strain"),
+    ("md30_dual_anchor_occ", "30nsx3 Dual Anchor Occ"),
+    ("md30_lobe_open_dA", "30nsx3 VFT Lobe Open (A)"),
+    ("qc_pass", "30nsx3 QC Pass"),
+    ("sar_cliff_level", "SAR Delta Flag"),
     ("elapsed_s", "Elapsed (s)"),
     ("error", "Error"),
 ]
@@ -2197,6 +3391,11 @@ def export_3d_batch_xlsx(items: list[dict[str, Any]]) -> bytes:
         "cliff_alert": PatternFill("solid", fgColor="FEE2E2"),
         "anchor_blocked": PatternFill("solid", fgColor="FEE2E2"),
     }
+    light_fills = {
+        "green": PatternFill("solid", fgColor="DCFCE7"),
+        "amber": PatternFill("solid", fgColor="FEF3C7"),
+        "red": PatternFill("solid", fgColor="FEE2E2"),
+    }
 
     ws.append([hdr for _, hdr in _BATCH_3D_EXPORT_COLS])
     for ci in range(1, len(_BATCH_3D_EXPORT_COLS) + 1):
@@ -2210,9 +3409,12 @@ def export_3d_batch_xlsx(items: list[dict[str, Any]]) -> bytes:
         fill = verdict_fills.get(it.get("verdict_code") or "")
         if fill is not None:
             ws.cell(row=ri, column=6).fill = fill
+        lfill = light_fills.get(it.get("final_light") or "")
+        if lfill is not None:
+            ws.cell(row=ri, column=7).fill = lfill
 
     ws.freeze_panes = "A2"
-    widths = [12, 22, 34, 12, 22, 20, 16, 22, 18, 20, 20, 18, 18, 20, 12, 24]
+    widths = [12, 22, 34, 12, 22, 20, 14, 18, 16, 18, 13, 20, 18, 18, 18, 18, 20, 20, 18, 20, 20, 14, 16, 12, 24]
     for ci, w in enumerate(widths, start=1):
         col_letter = openpyxl.utils.get_column_letter(ci)
         ws.column_dimensions[col_letter].width = w

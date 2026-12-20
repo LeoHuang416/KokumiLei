@@ -14,10 +14,14 @@ from pydantic import BaseModel, Field
 from core.peptide_parser import parse_peptide, parse_smiles_input
 from core.structure3d import (
     MAX_3D_BATCH,
+    MD30_PROFILES,
     detect_capabilities,
+    evaluate_four_lights,
+    evaluate_matched_pair_delta,
     export_3d_batch_csv,
     export_3d_batch_xlsx,
     get_3d_library,
+    get_threshold_config,
     lookup_cached_3d,
     parse_3d_batch_inputs,
     run_stage_a_filter,
@@ -68,6 +72,21 @@ class Job3DRequest(BaseModel):
     stage: str = Field(default="stage_a", pattern="^(stage_a|stage_b_md)$")
     use_vina: bool = True
     prefer_precomputed: bool = True
+
+
+class EvaluateMD30Request(BaseModel):
+    sample_id: str | None = None
+    residue_len: int | None = None
+    anchor_type: str = Field(default="gamma_zwitterion", pattern="^(gamma_zwitterion|zwitterion_nterm|alpha_peptide|no_free_nterm)$")
+    track_a_prob: float | None = None
+    anc_cb_cos: float | None = None
+    anc_strain_kcal: float | None = None
+    md_pocket_rmsd_24ps_A: float | None = None
+    md_nt_rmsd_final_24ps_A: float | None = None
+    md30: dict[str, Any] = Field(default_factory=dict)
+    profile: str = Field(default="balanced", pattern="^(balanced|high_spec|high_recall)$")
+    ref_peptide: str = "auto"
+    strict_sar_parent: bool = False
 
 
 def _safe_filename(raw: str) -> str:
@@ -138,7 +157,10 @@ def get_capabilities():
             "p1_docking_n": len(lib.p1_rows),
             "p15_cliff_n": len(lib.p15_rows),
             "p15_water_cache_n": len(lib.available_water_tags()),
+            "md30_benchmark_n": len(lib.md30_rows),
         },
+        "threshold_profiles": list(MD30_PROFILES.keys()),
+        "default_profile": "balanced",
     }
 
 
@@ -153,24 +175,107 @@ def get_full_vft_receptor():
     )
 
 
+def _reeval_p15_row(rec: dict[str, Any], profile: str, strict_sar_parent: bool) -> dict[str, Any]:
+    if profile == "balanced" and not strict_sar_parent:
+        return rec
+    verdict = evaluate_four_lights(
+        rec["anc_cb_cos"],
+        rec["anc_strain_kcal"],
+        rec["md_pocket_rmsd_A"],
+        rec["md_nt_rmsd_final"],
+        anchor_type=rec["anchor_type"],
+        md30=rec.get("md30"),
+        pair_delta=rec.get("pair_delta"),
+        track_a_prob=rec.get("oof_prob_2d"),
+        profile=profile,
+        strict_sar_parent=strict_sar_parent,
+    )
+    out = dict(rec)
+    out["verdict"] = verdict
+    out["comp2"] = verdict["comp2"]
+    out["comp3"] = verdict["comp3"]
+    out["comp30_full"] = verdict["comp30_full"]
+    return out
+
+
 @router.get("/library")
-def get_library():
+def get_library(
+    profile: str = Query(default="balanced", pattern="^(balanced|high_spec|high_recall)$"),
+    strict_sar_parent: bool = Query(default=False),
+):
     lib = get_3d_library()
+    if profile == "balanced" and not strict_sar_parent:
+        p15_rows = lib.p15_rows
+        md30_rows = lib.md30_rows
+    else:
+        p15_rows = [_reeval_p15_row(r, profile, strict_sar_parent) for r in lib.p15_rows]
+        by_tag = {r["cliff_tag"]: r for r in p15_rows}
+        md30_rows = []
+        for mr in lib.md30_rows:
+            matched = by_tag.get(mr["cliff_tag"])
+            if matched:
+                copy_m = dict(mr)
+                copy_m["verdict"] = matched["verdict"]
+                md30_rows.append(copy_m)
+            else:
+                md30_rows.append(mr)
     return {
         "ok": True,
-        "p15_cliff": lib.p15_rows,
+        "profile": profile,
+        "strict_sar_parent": strict_sar_parent,
+        "p15_cliff": p15_rows,
         "p1_docking": lib.p1_rows,
         "p15_report": lib.report,
+        "md30_benchmark": md30_rows,
+        "md30_report": lib.md30_report,
+        "threshold_config": get_threshold_config(profile),
+    }
+
+
+@router.post("/evaluate-md30")
+def evaluate_md30_endpoint(req: EvaluateMD30Request):
+    """Evaluate 30 ns x 3 MD metrics + Layer-2 comp2/comp3 + Layer-3B SAR Delta using KokumiLei calibrated thresholds."""
+    lib = get_3d_library()
+    ref_name, ref_md30 = lib.get_reference_md30(req.ref_peptide, residue_len=req.residue_len)
+    pair_delta = evaluate_matched_pair_delta(
+        req.md30,
+        ref_md30_raw=ref_md30,
+        ref_name=ref_name,
+        cand_name=req.sample_id,
+    )
+    verdict = evaluate_four_lights(
+        req.anc_cb_cos,
+        req.anc_strain_kcal,
+        req.md_pocket_rmsd_24ps_A,
+        req.md_nt_rmsd_final_24ps_A,
+        anchor_type=req.anchor_type,
+        md30=req.md30,
+        pair_delta=pair_delta,
+        track_a_prob=req.track_a_prob,
+        profile=req.profile,
+        strict_sar_parent=req.strict_sar_parent,
+    )
+    return {
+        "ok": True,
+        "profile": req.profile,
+        "ref_peptide": ref_name,
+        "verdict": verdict,
+        "pair_delta": pair_delta,
     }
 
 
 @router.get("/library/cliff/{cliff_tag}")
-def get_precomputed_cliff(cliff_tag: str):
+def get_precomputed_cliff(
+    cliff_tag: str,
+    profile: str = Query(default="balanced", pattern="^(balanced|high_spec|high_recall)$"),
+    strict_sar_parent: bool = Query(default=False),
+):
     lib = get_3d_library()
     rec = lib.p15_by_tag.get(cliff_tag)
     if rec is None:
         raise HTTPException(status_code=404, detail=f"Precomputed cliff entry '{cliff_tag}' not found.")
-    return {"ok": True, "result": lib.build_precomputed_result(rec)}
+    rec_eff = _reeval_p15_row(rec, profile, strict_sar_parent)
+    return {"ok": True, "result": lib.build_precomputed_result(rec_eff)}
 
 
 @router.get("/library/cliff/{cliff_tag}/download")

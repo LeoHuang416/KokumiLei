@@ -292,6 +292,7 @@ def test_live_http_server():
             assert c3["ok"] and c3["capabilities"]["stage_a_rdkit"] and c3["capabilities"]["assets_ready"]
             assert c3["library_counts"]["p1_docking_n"] == 114 and c3["library_counts"]["p15_cliff_n"] == 28
             assert c3["library_counts"]["p15_water_cache_n"] == 28, c3["library_counts"]
+            assert c3["library_counts"]["md30_benchmark_n"] == 28 and c3["default_profile"] == "balanced"
 
         with urllib.request.urlopen(f"{base}/api/3d/assets/vft-receptor") as r:
             vft_bytes = r.read()
@@ -300,8 +301,70 @@ def test_live_http_server():
         with urllib.request.urlopen(f"{base}/api/3d/library") as r:
             lib3 = json.loads(r.read())
             assert len(lib3["p15_cliff"]) == 28 and len(lib3["p1_docking"]) == 114
+            assert len(lib3["md30_benchmark"]) == 28 and "threshold_config" in lib3
             cached_tags = {row["cliff_tag"] for row in lib3["p15_cliff"] if row.get("has_water_cache")}
             assert len(cached_tags) == 28, f"Expected 28 cached water trajectories, got {len(cached_tags)}"
+
+        with urllib.request.urlopen(f"{base}/api/3d/library?profile=high_spec&strict_sar_parent=true") as r:
+            lib3_hs = json.loads(r.read())
+            assert lib3_hs["profile"] == "high_spec" and lib3_hs["strict_sar_parent"] is True
+            assert len(lib3_hs["md30_benchmark"]) == 28
+
+        with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_18?profile=high_spec") as r:
+            c18_hs = json.loads(r.read())["result"]
+            assert c18_hs["verdict"]["profile"] == "high_spec" and c18_hs["verdict"]["final_light"] == "amber"
+
+        # Verify POST /api/3d/evaluate-md30 endpoint (rescue g-EM, catch g-EMG, QC downgrade beta-Ala)
+        st, body = _http_post_json(
+            f"{base}/api/3d/evaluate-md30",
+            {
+                "sample_id": "g-EM",
+                "residue_len": 2,
+                "anc_cb_cos": 0.837,
+                "anc_strain_kcal": 2.227,
+                "md_pocket_rmsd_24ps_A": 1.12,
+                "md30": {
+                    "n_reps": 3,
+                    "md30_dual_anchor_occ_mean": 0.963,
+                    "md30_nt_rmsd_mean_A": 0.715,
+                    "md30_pocket_rmsd_mean_A": 1.341,
+                    "md30_lobe_open_mean_dA": 0.220,
+                    "md30_dG_plus_strain_mean_kcal": -29.31,
+                    "md30_half_drift_dG_kcal": 1.16,
+                    "md30_half_drift_pkt_A": 0.032,
+                },
+                "profile": "balanced",
+                "ref_peptide": "auto",
+            },
+        )
+        assert st == 200
+        ev_em = json.loads(body)
+        assert ev_em["verdict"]["final_light"] == "green" and ev_em["verdict"]["rescued_by_md30"] is True, ev_em
+
+        st, body = _http_post_json(
+            f"{base}/api/3d/evaluate-md30",
+            {
+                "sample_id": "LIT-γ-Glu-Val-β-Ala",
+                "residue_len": 3,
+                "anc_cb_cos": 0.984,
+                "anc_strain_kcal": 15.56,
+                "md30": {
+                    "n_reps": 3,
+                    "md30_dual_anchor_occ_mean": 1.0,
+                    "md30_nt_rmsd_mean_A": 0.795,
+                    "md30_pocket_rmsd_mean_A": 1.315,
+                    "md30_lobe_open_mean_dA": 0.428,
+                    "md30_dG_plus_strain_mean_kcal": -24.95,
+                    "md30_half_drift_dG_kcal": 10.51,
+                    "md30_half_drift_pkt_A": 0.103,
+                },
+                "profile": "balanced",
+                "ref_peptide": "auto",
+            },
+        )
+        assert st == 200
+        ev_ba = json.loads(body)
+        assert ev_ba["verdict"]["final_light"] == "amber" and ev_ba["verdict"]["qc_pass"] is False, ev_ba
 
         with urllib.request.urlopen(f"{base}/api/3d/library/cliff/cliff_18") as r:
             c18 = json.loads(r.read())["result"]
@@ -409,10 +472,105 @@ def test_live_http_server():
         thread.join(timeout=5)
 
 
+def test_three_tier_md30_engine_and_scripts():
+    import subprocess
+    import tempfile
+    from core.structure3d import get_3d_library, load_md30_records
+    from scripts.evaluate_md30_verdict import evaluate_md30_batch, export_md30_csv, export_md30_xlsx
+
+    lib = get_3d_library()
+    assert len(lib.md30_rows) == 28
+    # Verify exact calibrated gamma-27 confusion metrics on balanced profile
+    rep_bal = evaluate_md30_batch(ROOT / "data" / "structure_3d" / "all28_30ns_x3_master_table.csv", profile="balanced")
+    cg = rep_bal["confusion_gamma_only"]
+    assert cg["green"] == {"active": 6, "inactive": 2, "precision": 0.75}, cg
+    assert cg["red"] == {"active": 1, "inactive": 11, "npv": 0.9167}, cg
+    assert cg["balanced_acc_non_red_vs_red"] == 0.825, cg
+
+    # Verify high_spec and high_recall profiles work cleanly
+    rep_hs = evaluate_md30_batch(ROOT / "data" / "structure_3d" / "all28_30ns_x3_master_table.csv", profile="high_spec")
+    rep_hr = evaluate_md30_batch(ROOT / "data" / "structure_3d" / "all28_30ns_x3_master_table.csv", profile="high_recall")
+    assert rep_hs["confusion_gamma_only"]["green"]["precision"] >= 0.80, rep_hs["confusion_gamma_only"]
+    assert rep_hr["confusion_gamma_only"]["non_red_sensitivity"] >= 0.91, rep_hr["confusion_gamma_only"]
+
+    # Verify strict_sar_parent escalates CLIFF_SEVERE candidates
+    rep_sar = evaluate_md30_batch(
+        ROOT / "data" / "structure_3d" / "all28_30ns_x3_master_table.csv",
+        profile="balanced",
+        strict_sar_parent=True,
+    )
+    assert rep_sar["light_counts"]["red"] > rep_bal["light_counts"]["red"]
+
+    # Verify exports (CSV + multi-sheet XLSX)
+    assert b"md30_dG_plus_strain_kcal" in export_md30_csv(rep_bal)
+    assert len(export_md30_xlsx(rep_bal)) > 5000
+
+    # Verify rep*/summary.json directory aggregation & predict_cli.py --with-3d + --md30-source + --export-md30-bundle
+    with tempfile.TemporaryDirectory() as tmpd:
+        tmp = Path(tmpd)
+        for rep_i, dg_val in enumerate((-38.0, -40.0, -42.0), start=1):
+            rdir = tmp / "cand_evc" / f"rep{rep_i}"
+            rdir.mkdir(parents=True, exist_ok=True)
+            (rdir / "summary.json").write_text(
+                json.dumps({
+                    "cliff_tag": "cand_evc",
+                    "sample_id": "γ-EVC",
+                    "residues": "EVC",
+                    "anc_cb_cos": 0.99,
+                    "anc_strain_kcal": 6.0,
+                    "bb_rmsd_mean_A": 1.72,
+                    "pocket_rmsd_mean_A": 1.22,
+                    "pocket_rmsd_block_sem_A": 0.02,
+                    "lobe_open_mean_dA": 0.18,
+                    "nt_rmsd_mean_A": 0.85,
+                    "dual_anchor_occ": 0.99,
+                    "dG_MMGBSA_mean_kcal": dg_val,
+                    "dG_MMGBSA_block_sem_kcal": 0.9,
+                    "dG_plus_strain_kcal": dg_val + 6.0,
+                    "convergence_half_drift_dG_kcal": 1.8,
+                    "convergence_half_drift_pkt_A": 0.05,
+                }),
+                encoding="utf-8",
+            )
+        recs = load_md30_records(tmp)
+        assert len(recs) == 1 and recs[0]["n_reps"] == 3 and recs[0]["md30_dG_plus_strain_mean_kcal"] == -34.0, recs
+
+        # End-to-end predict_cli.py with --with-3d --md30-source --export-md30-bundle
+        out_json = tmp / "cli_out.json"
+        bundle_dir = tmp / "bundle_evc"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "predict_cli.py"),
+                "--seq", "γ-EVC",
+                "--with-3d",
+                "--md30-source", str(tmp),
+                "--export-md30-bundle", str(bundle_dir),
+                "--n-confs", "32",
+                "--output", str(out_json),
+            ],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"predict_cli failed: {proc.stderr}"
+        cli_res = json.loads(out_json.read_text(encoding="utf-8"))
+        v3 = cli_res["structure_3d"]["verdict"]
+        assert v3["decision_layer"] == "L3_MD30" and v3["final_light"] == "green" and v3["qc_pass"] is True, v3
+        assert (bundle_dir / "manifest.json").is_file() and (bundle_dir / "run_colab_long_md.py").is_file()
+
+    print(
+        f"[PASS] 3-Tier & 30nsx3 MD engine + CLI/script verified "
+        f"(gamma-27 Balanced BAcc={cg['balanced_acc_non_red_vs_red']:.3f}, rep-dir aggregation & bundle export OK)"
+    )
+
+
 if __name__ == "__main__":
     test_peptide_parser_parity()
     test_gamma_glu_smarts_no_gln_false_positive()
     test_position_aware_features_smiles_native()
     test_refit_numerical_parity()
+    test_three_tier_md30_engine_and_scripts()
     test_live_http_server()
     print("ALL TESTS PASSED!")

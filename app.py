@@ -38,8 +38,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="KokumiLei",
-    description="Dual-Track Kokumi Peptide Prediction Server (Track A hCaSR + Track B Human Sensory PU)",
-    version="1.1.0",
+    description="Dual-Track Kokumi Peptide Prediction Server (Track A hCaSR + Track B Human Sensory PU + 3-Tier 3D/30ns MD Filter)",
+    version="1.2.0",
     lifespan=lifespan,
 )
 

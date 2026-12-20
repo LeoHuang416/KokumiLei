@@ -17,7 +17,10 @@
     caps: null,
     libP15: [],
     libP1: [],
-    libTab: "p15",
+    libMd30: [],
+    libTab: "md30",
+    profile: "balanced",
+    strictSar: false,
     chartTab: "water", // "water" (Water + RMSD) | "energy" (MM-GBSA + Lobe)
     inputMode: "sequence",
     currentResult: null,
@@ -56,23 +59,23 @@
 
   const VERDICT_META = {
     pass_all_4: {
-      zh: ["4/4 全部绿灯 · 推荐合成验证", "badge-green", "tier-green", "Cβ 出射对齐、构象内应变、显式水 VFT 口袋畸变与末端锚定漂移全部落在理想区间，物理结构支持经典 γ-Glu 闭态激活模式。"],
-      en: ["4/4 All Green · Priority Synthesis Lead", "badge-green", "tier-green", "Cβ exit vector, conformer strain, explicit-water VFT pocket distortion, and final anchor drift all pass validated P1.5 criteria."],
+      zh: ["🟢 三层绿灯通过 · 优先合成验证", "badge-green", "tier-green", "已通过冻结连续分 (comp2/comp3) 或 30 ns × 3 平衡态物理滤网与收敛 QC，支持经典 γ-Glu VFT 闭态激活。"],
+      en: ["🟢 3-Tier Green Pass · Priority Synthesis Lead", "badge-green", "tier-green", "Passed frozen continuous score (comp2/comp3) and/or 30 ns x 3 equilibrium MD gates + convergence QC."],
     },
     pass_stage_a: {
-      zh: ["Stage A 双灯绿灯 · 可进入 Stage B 显式水 MD", "badge-blue", "tier-blue", "N-端锚定对齐与构象内应变均通过 Stage A 筛查；本地 GPU 环境下建议再跑 Stage B 显式水 MD 核查口袋畸变与脱锚风险。"],
-      en: ["Stage A Passed · Ready for Stage B MD", "badge-blue", "tier-blue", "Anchored Cβ alignment and conformer strain pass Stage A; run Stage B GPU explicit-water MD when available to check pocket distortion and anchor retention."],
+      zh: ["Stage A 绿灯 (comp2 ≥ +0.50) · 可进 MD 精修", "badge-blue", "tier-blue", "N-端锚定出射角与构象张力综合分 comp2 落在绿灯区；建议对关键候选补跑 24 ps 或 30 ns × 3 显式水 MD 精判。"],
+      en: ["Stage A Green (comp2 ≥ +0.50) · Ready for MD", "badge-blue", "tier-blue", "Frozen Stage A composite comp2 passes green cutoff; run 24 ps or 30 ns x 3 explicit-water MD for top leads."],
     },
     borderline_stress: {
-      zh: ["🟡 边界应力提示 · 建议谨慎复核", "badge-amber", "tier-amber", "至少一项物理指标落在边界黄灯区，存在轻度诱导契合畸变或构象张力，建议与同系参照对比后决定。"],
-      en: ["🟡 Borderline Stress · Review Carefully", "badge-amber", "tier-amber", "One or more physical filter metrics fall in the amber zone; compare against matched active analogs before synthesis."],
+      zh: ["🟡 黄灯灰区复核 · 边界应力或收敛警示", "badge-amber", "tier-amber", "落在连续分灰区、存在中度物理应力或轨迹收敛漂移（QC_DRIFT_WARN），建议对照同母核参比后决策。"],
+      en: ["🟡 Amber Review · Borderline Stress or Drift QC", "badge-amber", "tier-amber", "Falls in the amber review band due to moderate physical stress or convergence drift QC; inspect against parent reference."],
     },
     cliff_alert: {
-      zh: ["🔴 物理应力预警 · 高概率 2D 悬崖假阳性", "badge-red", "tier-red", "检测到显著构象内应变、侧链偏角、VFT 口袋撑歪或末端脱锚警报——该模式在 P1.5 队列中 15/15 命中无活性悬崖假阳性！"],
-      en: ["🔴 Physical Cliff Alert · High-Risk 2D False Positive", "badge-red", "tier-red", "Elevated conformer strain, Cβ misalignment, VFT pocket distortion, or anchor drift detected — this stress profile flagged 15/15 hard inactive cliffs."],
+      zh: ["🔴 红灯物理淘汰 · 高风险 2D 悬崖假阳性", "badge-red", "tier-red", "检测到脱锚、构象应变/张力校正结合能恶化或 VFT 瓣膜反激活张开，高概率属于 2D 假阳性悬崖。"],
+      en: ["🔴 Red Cliff Alert · High-Risk 2D False Positive", "badge-red", "tier-red", "Detected anchor collapse, elevated strain/net energy penalty, or VFT lobe opening — high-risk 2D false positive."],
     },
     non_gamma_caution: {
-      zh: ["非 γ-Glu 骨架提示 · 谨慎套用 γ-锚点门槛", "badge-orange", "tier-orange", "当前分子为 α-肽而非经典 γ-谷氨酰骨架。P1.5 实测表明非 γ 活性肽（如 α-LD）可采用不同结合模式，本滤网四灯门槛主要校准于 γ-Glu 系列。"],
+      zh: ["非 γ-Glu 骨架提示 · 谨慎套用 γ-锚点门槛", "badge-orange", "tier-orange", "当前分子为 α-肽而非经典 γ-谷氨酰骨架。P1.5 实测表明非 γ 活性肽（如 α-LD）可采用不同结合模式，本滤网门槛主要校准于 γ-Glu 系列。"],
       en: ["Non-γ Scaffold Notice · Distinct Binding Mode", "badge-orange", "tier-orange", "Query is an α-peptide rather than a γ-glutamyl scaffold. As shown by active α-LD, non-γ peptides can use alternative modes outside the γ-Glu VFT calibration."],
     },
     anchor_blocked: {
@@ -262,11 +265,13 @@
 
   async function load3DLibrary() {
     try {
-      const resp = await fetch("/api/3d/library");
+      const qs = `profile=${encodeURIComponent(s3d.profile)}&strict_sar_parent=${s3d.strictSar ? "true" : "false"}`;
+      const resp = await fetch(`/api/3d/library?${qs}`);
       if (!resp.ok) return;
       const data = await resp.json();
       s3d.libP15 = data.p15_cliff || [];
       s3d.libP1 = data.p1_docking || [];
+      s3d.libMd30 = data.md30_benchmark || [];
       renderLibraryTable();
     } catch (err) {
       console.error("3D library error:", err);
@@ -277,7 +282,8 @@
     stopPlayback();
     $("s3dErrorBox").classList.add("hidden");
     try {
-      const resp = await fetch(`/api/3d/library/cliff/${encodeURIComponent(cliffTag)}`);
+      const qs = `profile=${encodeURIComponent(s3d.profile)}&strict_sar_parent=${s3d.strictSar ? "true" : "false"}`;
+      const resp = await fetch(`/api/3d/library/cliff/${encodeURIComponent(cliffTag)}?${qs}`);
       if (!resp.ok) return;
       const data = await resp.json();
       s3d.currentJobId = null;
@@ -508,16 +514,30 @@
       live_stage_a: zh ? `Stage A 实时计算 (${res.elapsed_s}s)` : `Live Stage A (${res.elapsed_s}s)`,
       live_stage_b_md: zh ? `Stage A+B GPU 显式水 MD (${res.elapsed_s}s)` : `Live Stage A+B GPU MD (${res.elapsed_s}s)`,
     };
-    $("s3dSourcePill").textContent = srcLabels[res.source] || res.source;
-    $("s3dVerdictDesc").textContent = meta[3];
+    const layerLabel = v.decision_layer === "L3_MD30"
+      ? (zh ? " · L3 30ns×3 精判" : " · L3 30ns×3")
+      : v.decision_layer === "L2_COMP3_24PS"
+        ? " · L2 comp3"
+        : v.decision_layer === "L2_COMP2_STAGE_A"
+          ? " · L2 comp2"
+          : "";
+    $("s3dSourcePill").textContent = (srcLabels[res.source] || res.source) + layerLabel;
 
-    // 4-Light Cards
+    let descText = (zh ? v.recommendation_zh : v.recommendation_en) || meta[3];
+    if (v.rescued_by_md30) {
+      descText = (zh ? "[30ns×3 救援翻案] " : "[Rescued by 30ns×3 MD] ") + descText;
+    } else if (v.caught_by_md30) {
+      descText = (zh ? "[30ns×3 精准截获] " : "[Caught by 30ns×3 MD] ") + descText;
+    }
+    $("s3dVerdictDesc").textContent = descText;
+
+    // 4-Light Cards (Stage A + 24ps diagnostic telemetry; operational decision uses comp2/comp3 & 30ns MD)
     const lights = v.lights || {};
     const lightDefs = [
-      ["anc_cb_cos", zh ? "① Cβ 侧链出射对齐" : "① Cβ Exit Alignment", "", zh ? "阈值 ≥ 0.95" : "Pass ≥ 0.95"],
-      ["anc_strain_kcal", zh ? "② 锚定构象内应变" : "② Anchored Strain", " kcal/mol", zh ? "阈值 ≤ 18.0" : "Pass ≤ 18.0"],
-      ["md_pocket_rmsd_A", zh ? "③ 显式水口袋畸变" : "③ MD Pocket Distortion", " Å", zh ? "阈值 ≤ 1.08 Å" : "Pass ≤ 1.08 Å"],
-      ["md_nt_rmsd_final", zh ? "④ 末端锚定漂移" : "④ Final Anchor Drift", " Å", zh ? "阈值 ≤ 1.00 Å" : "Pass ≤ 1.00 Å"],
+      ["anc_cb_cos", zh ? "① Cβ 侧链出射对齐" : "① Cβ Exit Alignment", "", zh ? "参考 ≥ 0.95 (μ=0.953)" : "Ref ≥ 0.95 (μ=0.953)"],
+      ["anc_strain_kcal", zh ? "② 锚定构象内应变" : "② Anchored Strain", " kcal/mol", zh ? "参考 ≤ 18.0 (μ=20.6)" : "Ref ≤ 18.0 (μ=20.6)"],
+      ["md_pocket_rmsd_A", zh ? "③ 24ps 口袋畸变" : "③ 24ps Pocket RMSD", " Å", zh ? "24ps ≤ 1.08 Å (μ=1.073)" : "24ps ≤ 1.08 Å (μ=1.073)"],
+      ["md_nt_rmsd_final", zh ? "④ 24ps 末端锚定漂移" : "④ 24ps Final ntRMSD", " Å", zh ? "24ps 参考 ≤ 1.00 Å" : "24ps Ref ≤ 1.00 Å"],
     ];
     const dotColors = { green: "#16a34a", amber: "#d97706", red: "#dc2626", pending: "#94a3b8" };
     $("s3dLightsGrid").innerHTML = lightDefs.map(([key, title, unitStr, thr]) => {
@@ -536,12 +556,78 @@
       `;
     }).join("");
 
+    // Layer 3: 30 ns x 3 Equilibrium MD & Convergence QC Panel
+    const md30Strip = $("s3dMd30Strip");
+    const l3 = v.three_tier?.layer3_md30 || null;
+    const pdelta = res.pair_delta || v.three_tier?.layer3b_pair_delta || null;
+    if (md30Strip) {
+      if (l3) {
+        const l3Lights = l3.lights || {};
+        const qc = l3.qc || {};
+        const qcChip = qc.qc_pass
+          ? `<span class="status-chip chip-green">${zh ? "收敛 QC 通过" : "QC Pass"} (ΔdG=${qc.half_drift_dG_kcal ?? "—"})</span>`
+          : `<span class="status-chip chip-amber">⚠ ${zh ? "收敛漂移降级" : "QC Drift Warn"} (${esc((qc.qc_flags || []).join("; "))})</span>`;
+        const sarLvl = pdelta?.sar_cliff_level;
+        const sarChip = sarLvl && sarLvl !== "SELF_REF" && sarLvl !== "NO_REF"
+          ? `<span class="status-chip ${sarLvl === "CLIFF_SEVERE" ? "chip-red" : sarLvl === "CLIFF_MODERATE" ? "chip-amber" : "chip-green"}">${zh ? "SAR 参比" : "SAR"} vs ${esc(pdelta.ref_name)}: ${esc(sarLvl)}</span>`
+          : (sarLvl === "SELF_REF" ? `<span class="status-chip chip-green">${zh ? "母核标杆参比" : "Parent Benchmark"}</span>` : "");
+        const cells = [
+          ["dual_anchor_occ", zh ? "30ns 双锚占据率" : "30ns Dual Anchor", "", l3Lights.dual_anchor_occ],
+          ["nt_rmsd_mean_A", zh ? "30ns N端漂移" : "30ns N-term RMSD", " Å", l3Lights.nt_rmsd_mean_A],
+          ["dG_plus_strain_kcal", zh ? "30ns ΔG+Strain" : "30ns ΔG+Strain", " kcal", l3Lights.dG_plus_strain_kcal],
+          ["lobe_open_dA", zh ? "30ns VFT 瓣膜张开" : "30ns VFT Lobe Δ", " Å", l3Lights.lobe_open_dA],
+          ["anc_strain_guard", zh ? "预组织张力护栏" : "Strain Guard", " kcal", l3Lights.anc_strain_guard],
+        ];
+        const m30m = l3.metrics || {};
+        const dpStr = pdelta?.delta_parent?.d_dG_plus_strain_kcal != null
+          ? `Δ_parent=${pdelta.delta_parent.d_dG_plus_strain_kcal >= 0 ? "+" : ""}${pdelta.delta_parent.d_dG_plus_strain_kcal} kcal`
+          : "";
+        const profTag = l3.profile || s3d.profile || "balanced";
+        md30Strip.innerHTML = `
+          <div class="md30-strip-head">
+            <span>${zh ? `Layer 3 · 30 ns × 3 无约束显式水 MD 精判（10–30 ns 窗口，${profTag} 档）` : `Layer 3 · 30 ns × 3 Unrestrained Explicit-Water MD (10–30 ns, ${profTag})`}</span>
+            <div class="md30-badges">
+              <span class="meta-pill mono">comp30=${l3.comp30_full != null ? (l3.comp30_full >= 0 ? "+" : "") + l3.comp30_full.toFixed(2) : "—"}</span>
+              ${qcChip}
+              ${sarChip}
+            </div>
+          </div>
+          <div class="md30-grid">
+            ${cells.map(([, title, unitStr, item]) => {
+              const st = item?.status || "pending";
+              const valStr = item?.value != null ? `${item.value}${unitStr}` : "—";
+              return `<div class="md30-cell st-${st}">
+                <div class="md30-cell-k"><span>${esc(title)}</span><span class="traffic-dot" style="background:${dotColors[st] || dotColors.pending}"></span></div>
+                <div class="md30-cell-v mono">${esc(valStr)}</div>
+                <div class="md30-cell-t mono">${esc(item?.threshold || "")}</div>
+              </div>`;
+            }).join("")}
+            <div class="md30-cell st-pending">
+              <div class="md30-cell-k"><span>${zh ? "30ns 口袋 RMSD (参考)" : "30ns Pocket RMSD"}</span></div>
+              <div class="md30-cell-v mono">${m30m.md30_pocket_rmsd_mean_A != null ? `${m30m.md30_pocket_rmsd_mean_A.toFixed(3)} Å` : "—"}</div>
+              <div class="md30-cell-t mono">${esc(dpStr || (zh ? "仅作配对 Δ 参考" : "Paired Δ ref only"))}</div>
+            </div>
+          </div>
+        `;
+        md30Strip.classList.remove("hidden");
+      } else {
+        md30Strip.innerHTML = "";
+        md30Strip.classList.add("hidden");
+      }
+    }
+
     // Secondary Biophysical Telemetry
     const sa = res.stage_a || {};
     const sb = res.stage_b || null;
     const pills = [];
     if (res.casr_y !== undefined) {
       pills.push([zh ? "实测 hCaSR" : "Assay hCaSR", res.casr_y === 1 ? (zh ? "活性 (+)" : "Active (+)") : (zh ? "无活性 (−)" : "Inactive (−)")]);
+    }
+    if (v.comp2 !== null && v.comp2 !== undefined) {
+      pills.push(["L2 comp2 (Stage A)", `${v.comp2 >= 0 ? "+" : ""}${Number(v.comp2).toFixed(2)} (${v.comp2_light})`]);
+    }
+    if (v.comp3 !== null && v.comp3 !== undefined) {
+      pills.push(["L2 comp3 (A+24ps)", `${v.comp3 >= 0 ? "+" : ""}${Number(v.comp3).toFixed(2)} (${v.comp3_light})`]);
     }
     if (sa.ens_local_vina !== null && sa.ens_local_vina !== undefined) {
       pills.push([zh ? "锚定 Vina" : "Anchored Vina", `${sa.ens_local_vina} kcal/mol`]);
@@ -553,24 +639,28 @@
       if (sb.md_pocket_waters_35A !== null && sb.md_pocket_waters_35A !== undefined) {
         pills.push([zh ? "口袋显式水 (3.5 Å)" : "Pocket H₂O (3.5 Å)", `${sb.md_pocket_waters_35A} H₂O`]);
       }
-      pills.push(["MM-GBSA ΔG", `${sb.dG_MMGBSA_kcal} kcal/mol`]);
-      pills.push(["MM-GBSA + Strain", `${sb.dG_MMGBSA_plus_strain} kcal/mol`]);
+      pills.push(["24ps MM-GBSA ΔG", `${sb.dG_MMGBSA_kcal} kcal/mol`]);
+      pills.push(["24ps MM-GBSA+Strain", `${sb.dG_MMGBSA_plus_strain} kcal/mol`]);
       pills.push(["ΔE_vdW", `${sb.dE_vdw_kcal}`]);
       pills.push(["ΔG_GB_desolv", `${sb.dG_GB_desolv_kcal}`]);
-      pills.push([zh ? "MD 双锚定占有率" : "MD Dual Anchor", `${Math.round(sb.md_dual_anchor_occ * 100)}%`]);
-      pills.push([zh ? "VFT 捕蝇草张开" : "VFT Lobe Δ", `${sb.md_lobe_open_dA >= 0 ? "+" : ""}${sb.md_lobe_open_dA} Å`]);
+      pills.push([zh ? "24ps 双锚占有率" : "24ps Dual Anchor", `${Math.round(sb.md_dual_anchor_occ * 100)}%`]);
+      pills.push([zh ? "24ps VFT 张开" : "24ps VFT Lobe Δ", `${sb.md_lobe_open_dA >= 0 ? "+" : ""}${sb.md_lobe_open_dA} Å`]);
     }
     $("s3dTelemetryStrip").innerHTML = pills
       .map(([k, val]) => `<div class="tele-pill">${esc(k)}<strong>${esc(val)}</strong></div>`)
       .join("");
 
-    $("s3dCaveatBox").textContent = sb
+    $("s3dCaveatBox").textContent = l3
       ? (zh
-          ? "机理提示：单轨迹原始 MM-GBSA 会抵消受体畸变与配体应变，因此排雷请优先看上方四灯结构应力（AUROC 0.73–0.84）与 MM-GBSA+Strain。"
-          : "Biophysics note: single-trajectory raw MM-GBSA cancels ligand strain and receptor distortion; rely primarily on the 4 structural stress lights and MM-GBSA+Strain.")
-      : (zh
-          ? "当前显示 Stage A 快速锚定滤网结果（双受体 5K5S + 7M3G）；如需查看 TIP3P 显式水模型、水桥与 24 ps 轨迹，请在本地 GPU 环境下运行 Stage B。"
-          : "Showing fast Stage A dual-receptor (5K5S + 7M3G) filter; run Stage B GPU explicit-water MD to view TIP3P solvent shell, water bridges, and 24 ps trajectory.");
+          ? "三层口径说明：Layer 2 采用发现集 γ-27 冻结标准化连续分 comp2/comp3（零重叠外部集 n=38 AUROC=0.745）；Layer 3 采用 30 ns × 3 平衡态物理底线 + 收敛漂移 QC（单轨迹原始 MM-GBSA 不作独立判据，同母核 Δ 默认作 SAR 顾问提示）。"
+          : "3-tier calibration note: Layer 2 uses frozen γ-27 continuous comp2/comp3 (external n=38 AUROC=0.745); Layer 3 enforces 30 ns x 3 equilibrium physical gates + drift QC (raw MM-GBSA is never used alone; matched-pair Δ is SAR advisory).")
+      : (sb
+          ? (zh
+              ? "机理提示：Layer 2 已切换为冻结 γ-27 连续分 comp3（GREEN ≥ +0.50 / RED < −0.50，外部验证 AUROC=0.745），替代旧 24 ps 硬阈值；关键先导可进一步导出至 WSL2/云端跑 30 ns × 3 精判。"
+              : "Biophysics note: Layer 2 uses frozen γ-27 comp3 (GREEN ≥ +0.50 / RED < −0.50, external AUROC=0.745) replacing legacy 24 ps hard cutoffs; run 30 ns x 3 MD via CLI/cloud bundle for final lead refinement.")
+          : (zh
+              ? "当前显示 Layer 2A Stage A 快速锚定滤网（comp2 冻结标准分，双受体 5K5S + 7M3G）；如需查看 TIP3P 显式水模型与 24 ps comp3，请在本地 GPU 环境下运行 Stage B。"
+              : "Showing fast Layer 2A Stage A dual-receptor filter (frozen comp2); run Stage B GPU explicit-water MD for TIP3P water shell and 24 ps comp3."));
 
     // 3Dmol.js Viewer + Right Analytics Rail
     const vCard = $("s3dViewerCard");
@@ -1639,7 +1729,59 @@
     const body = $("s3dLibBody");
     const q = ($("s3dLibSearch")?.value || "").trim().toLowerCase();
 
-    if (s3d.libTab === "p15") {
+    if (s3d.libTab === "md30") {
+      head.innerHTML = `<tr>
+        <th>${zh ? "编号" : "Sample"}</th>
+        <th>${zh ? "序列" : "Peptide"}</th>
+        <th>${zh ? "实测" : "Assay"}</th>
+        <th>L2 comp3</th>
+        <th>${zh ? "双锚占据" : "Dual Occ"}</th>
+        <th>${zh ? "30ns N端 (Å)" : "ntRMSD"}</th>
+        <th>${zh ? "30ns ΔG+Str" : "ΔG+Strain"}</th>
+        <th>${zh ? "瓣膜张开 (Å)" : "Lobe Δ"}</th>
+        <th>${zh ? "收敛 QC" : "Drift QC"}</th>
+        <th>${zh ? "SAR 参比 Δ" : "SAR Δ"}</th>
+        <th>${zh ? "三层最终裁决" : "3-Tier Verdict"}</th>
+      </tr>`;
+
+      const filtered = s3d.libMd30.filter((r) =>
+        !q || `${r.sample_id} ${r.residues} ${r.cliff_family} ${r.cohort_role}`.toLowerCase().includes(q)
+      );
+      body.innerHTML = filtered.map((r) => {
+        const m = r.md30 || {};
+        const v = r.verdict || {};
+        const fl = v.final_light || "amber";
+        const chipCls = fl === "green" ? "chip-green" : fl === "red" ? "chip-red" : "chip-amber";
+        let chipTxt = fl === "green" ? (zh ? "🟢 绿灯推荐" : "🟢 Green")
+          : fl === "red" ? (zh ? "🔴 红灯淘汰" : "🔴 Red")
+          : (zh ? "🟡 灰区复核" : "🟡 Amber");
+        if (v.rescued_by_md30) chipTxt += zh ? " · 救援" : " · Rescue";
+        else if (v.caught_by_md30) chipTxt += zh ? " · 截获" : " · Caught";
+        const qcHtml = v.qc_pass === false
+          ? `<span class="status-chip chip-amber">WARN (${Number(m.md30_half_drift_dG_kcal ?? 0).toFixed(1)})</span>`
+          : `<span class="status-chip chip-green">PASS</span>`;
+        const sar = v.sar_cliff_level || "—";
+        const sarCls = sar === "CLIFF_SEVERE" ? "chip-red" : sar === "CLIFF_MODERATE" ? "chip-amber" : "chip-green";
+        const activeRow = s3d.currentCliffTag === r.cliff_tag ? " is-active-row" : "";
+        return `<tr class="clickable-row${activeRow}" data-cliff="${esc(r.cliff_tag)}">
+          <td class="mono"><strong>${esc(r.sample_id)}</strong></td>
+          <td class="mono">${esc(r.residues)}</td>
+          <td>${r.casr_y === 1 ? '<span class="status-chip chip-green">+</span>' : '<span class="status-chip chip-red">− (2D-FP)</span>'}</td>
+          <td class="mono">${r.comp3 != null ? `${r.comp3 >= 0 ? "+" : ""}${Number(r.comp3).toFixed(2)}` : "—"}</td>
+          <td class="mono">${m.md30_dual_anchor_occ_mean != null ? Number(m.md30_dual_anchor_occ_mean).toFixed(2) : "—"}</td>
+          <td class="mono">${m.md30_nt_rmsd_mean_A != null ? Number(m.md30_nt_rmsd_mean_A).toFixed(2) : "—"}</td>
+          <td class="mono">${m.md30_dG_plus_strain_mean_kcal != null ? Number(m.md30_dG_plus_strain_mean_kcal).toFixed(1) : "—"}</td>
+          <td class="mono">${m.md30_lobe_open_mean_dA != null ? `${m.md30_lobe_open_mean_dA >= 0 ? "+" : ""}${Number(m.md30_lobe_open_mean_dA).toFixed(2)}` : "—"}</td>
+          <td>${qcHtml}</td>
+          <td><span class="status-chip ${sarCls}">${esc(sar)}</span></td>
+          <td><span class="status-chip ${chipCls}">${esc(chipTxt)}</span></td>
+        </tr>`;
+      }).join("");
+
+      body.querySelectorAll("tr[data-cliff]").forEach((tr) => {
+        tr.addEventListener("click", () => loadPrecomputedCliff(tr.getAttribute("data-cliff")));
+      });
+    } else if (s3d.libTab === "p15") {
       head.innerHTML = `<tr>
         <th>${zh ? "编号" : "Sample"}</th>
         <th>${zh ? "序列" : "Peptide"}</th>
@@ -1647,27 +1789,28 @@
         <th>${zh ? "实测" : "Assay"}</th>
         <th>Cβ cos</th>
         <th>${zh ? "应变 (kcal)" : "Strain"}</th>
-        <th>${zh ? "口袋畸变 (Å)" : "Pkt RMSD"}</th>
-        <th>${zh ? "末端漂移 (Å)" : "Final ntRMSD"}</th>
+        <th>${zh ? "24ps 口袋 (Å)" : "24ps Pkt"}</th>
+        <th>L2 comp3</th>
         <th>${zh ? "3.5Å 水" : "H₂O"}</th>
-        <th>MM-GBSA+Str</th>
-        <th>${zh ? "四灯判定" : "4-Light Verdict"}</th>
+        <th>30ns ΔG+Str</th>
+        <th>${zh ? "三层裁决" : "3-Tier Verdict"}</th>
       </tr>`;
 
       const filtered = s3d.libP15.filter((r) =>
         !q || `${r.sample_id} ${r.residues} ${r.cliff_family} ${r.cohort_role}`.toLowerCase().includes(q)
       );
       body.innerHTML = filtered.map((r) => {
-        const vc = r.verdict?.verdict_code || "";
-        const chipCls = vc === "pass_all_4" ? "chip-green" : vc === "cliff_alert" ? "chip-red" : "chip-amber";
-        const chipTxt = vc === "pass_all_4" ? (zh ? "4/4 绿灯" : "4/4 Pass")
-          : vc === "cliff_alert" ? (zh ? `预警 (${r.verdict.n_red}红)` : `Alert (${r.verdict.n_red}R)`)
-          : vc === "non_gamma_caution" ? (zh ? "非γ提示" : "Non-γ")
-          : (zh ? "边界" : "Border");
+        const v = r.verdict || {};
+        const fl = v.final_light || "amber";
+        const chipCls = fl === "green" ? "chip-green" : fl === "red" ? "chip-red" : "chip-amber";
+        const chipTxt = fl === "green" ? (zh ? "🟢 绿灯" : "🟢 Green")
+          : fl === "red" ? (zh ? "🔴 红灯" : "🔴 Red")
+          : (zh ? "🟡 灰区" : "🟡 Amber");
         const activeRow = s3d.currentCliffTag === r.cliff_tag ? " is-active-row" : "";
         const waterBadge = r.has_water_cache
           ? `<span class="water-cache-badge" title="${zh ? "内置完整显式水模型与 24 ps 动态轨迹" : "Built-in explicit-water MD trajectory"}">💧${zh ? "水轨" : "MD"}</span>`
           : "";
+        const m30dgs = r.md30?.md30_dG_plus_strain_mean_kcal;
         return `<tr class="clickable-row${activeRow}" data-cliff="${esc(r.cliff_tag)}">
           <td class="mono"><strong>${esc(r.sample_id)}</strong>${waterBadge}</td>
           <td class="mono">${esc(r.residues)}</td>
@@ -1676,9 +1819,9 @@
           <td class="mono">${r.anc_cb_cos.toFixed(3)}</td>
           <td class="mono">${r.anc_strain_kcal.toFixed(1)}</td>
           <td class="mono">${r.md_pocket_rmsd_A.toFixed(2)}</td>
-          <td class="mono">${r.md_nt_rmsd_final.toFixed(2)}</td>
+          <td class="mono">${r.comp3 != null ? `${r.comp3 >= 0 ? "+" : ""}${Number(r.comp3).toFixed(2)}` : "—"}</td>
           <td class="mono">${Number(r.md_pocket_waters_35A ?? 0).toFixed(1)}</td>
-          <td class="mono">${r.dG_MMGBSA_plus_strain.toFixed(1)}</td>
+          <td class="mono">${m30dgs != null ? Number(m30dgs).toFixed(1) : r.dG_MMGBSA_plus_strain.toFixed(1)}</td>
           <td><span class="status-chip ${chipCls}">${esc(chipTxt)}</span></td>
         </tr>`;
       }).join("");
@@ -1986,8 +2129,8 @@
     const cacheStr = bd.n_cached > 0 ? (zh ? ` · 缓存秒载 ${bd.n_cached}` : ` · cached ${bd.n_cached}`) : "";
     $("s3dBatchMetaBadge").textContent = `${bd.n_done}/${bd.n_total}${cacheStr}${dedupStr}`;
     $("s3dBatchSubStatus").textContent = zh
-      ? `点击已完成行立即在下方查看 3D 复合物与四灯；勾选通过 Stage A 初筛的候选后可一键排队跑 Stage B 显式水 MD。`
-      : `Click any finished row to inspect its 3D complex below; check Stage A leads to queue GPU Stage B explicit-water MD.`;
+      ? `点击已完成行立即在下方查看 3D 复合物与三层裁决；勾选通过 Stage A (comp2) 的候选后可排队跑 24 ps Stage B (comp3)。`
+      : `Click any finished row to inspect its 3D complex & 3-tier verdict; check Stage A (comp2) leads to queue 24 ps Stage B (comp3).`;
 
     $("btn3dBatchStop").classList.toggle("hidden", !aRunning && !bRunning);
     updateBatchStageBButton();
@@ -2027,10 +2170,10 @@
     const cntBy = (vc) => items.filter((it) => it.verdict_code === vc).length;
     const filterDefs = [
       ["ALL", `${zh ? "全部" : "All"} (${items.length})`],
-      ["pass_all_4", `${zh ? "4/4 绿灯" : "4/4 Pass"} (${cntBy("pass_all_4")})`],
-      ["pass_stage_a", `${zh ? "Stage A 绿灯" : "Stage A Pass"} (${cntBy("pass_stage_a")})`],
-      ["borderline_stress", `${zh ? "边界黄灯" : "Borderline"} (${cntBy("borderline_stress")})`],
-      ["cliff_alert", `${zh ? "🔴 悬崖预警" : "🔴 Alert"} (${cntBy("cliff_alert")})`],
+      ["pass_all_4", `${zh ? "🟢 绿灯通过" : "🟢 Green"} (${cntBy("pass_all_4")})`],
+      ["pass_stage_a", `${zh ? "Stage A 绿" : "Stage A Green"} (${cntBy("pass_stage_a")})`],
+      ["borderline_stress", `${zh ? "🟡 灰区复核" : "🟡 Amber"} (${cntBy("borderline_stress")})`],
+      ["cliff_alert", `${zh ? "🔴 红灯淘汰" : "🔴 Red"} (${cntBy("cliff_alert")})`],
       ["anchor_blocked", `${zh ? "⚠ N-端受阻" : "⚠ Blocked"} (${cntBy("anchor_blocked")})`],
     ];
     const fBar = $("s3dBatchFilters");
@@ -2052,21 +2195,21 @@
       <th>${zh ? "状态 / 来源" : "Status"}</th>
       <th>Cβ cos</th>
       <th>${zh ? "应变" : "Strain"}</th>
-      <th>${zh ? "口袋畸变" : "Pkt RMSD"}</th>
-      <th>${zh ? "末端漂移" : "ntRMSD"}</th>
-      <th>${zh ? "3.5Å 水" : "H₂O"}</th>
-      <th>${zh ? "四灯判定" : "Verdict"}</th>
+      <th>L2 comp2/3</th>
+      <th>${zh ? "24ps 口袋" : "24ps Pkt"}</th>
+      <th>${zh ? "30ns ΔG+Str" : "30ns ΔG+S"}</th>
+      <th>${zh ? "三层裁决" : "3-Tier Verdict"}</th>
     </tr>`;
 
     const verdictChip = (it) => {
       const vc = it.verdict_code;
       if (!vc) return `<span class="muted-text">—</span>`;
-      if (vc === "pass_all_4") return `<span class="status-chip chip-green">${zh ? "4/4 绿灯" : "4/4 Pass"}</span>`;
+      if (vc === "pass_all_4") return `<span class="status-chip chip-green">${zh ? "🟢 绿灯通过" : "🟢 Green"}</span>`;
       if (vc === "pass_stage_a") return `<span class="status-chip chip-blue">${zh ? "Stage A 绿" : "Stage A"}</span>`;
-      if (vc === "cliff_alert") return `<span class="status-chip chip-red">${zh ? `预警 (${it.n_red}红)` : `Alert (${it.n_red}R)`}</span>`;
+      if (vc === "cliff_alert") return `<span class="status-chip chip-red">${zh ? "🔴 红灯淘汰" : "🔴 Alert"}</span>`;
       if (vc === "anchor_blocked") return `<span class="status-chip chip-red">${zh ? "N-端受阻" : "Blocked"}</span>`;
       if (vc === "non_gamma_caution") return `<span class="status-chip chip-amber">${zh ? "非γ提示" : "Non-γ"}</span>`;
-      return `<span class="status-chip chip-amber">${zh ? "边界" : "Border"}</span>`;
+      return `<span class="status-chip chip-amber">${zh ? "🟡 灰区复核" : "🟡 Amber"}</span>`;
     };
 
     const statusBadge = (it) => {
@@ -2099,9 +2242,9 @@
         <td>${statusBadge(it)}</td>
         <td class="mono">${it.anc_cb_cos != null ? Number(it.anc_cb_cos).toFixed(3) : "—"}</td>
         <td class="mono">${it.anc_strain_kcal != null ? Number(it.anc_strain_kcal).toFixed(1) : "—"}</td>
+        <td class="mono">${it.comp3 != null ? `c3:${it.comp3 >= 0 ? "+" : ""}${Number(it.comp3).toFixed(2)}` : (it.comp2 != null ? `c2:${it.comp2 >= 0 ? "+" : ""}${Number(it.comp2).toFixed(2)}` : "—")}</td>
         <td class="mono">${it.md_pocket_rmsd_A != null ? Number(it.md_pocket_rmsd_A).toFixed(2) : "—"}</td>
-        <td class="mono">${it.md_nt_rmsd_final != null ? Number(it.md_nt_rmsd_final).toFixed(2) : "—"}</td>
-        <td class="mono">${it.md_pocket_waters_35A != null ? Number(it.md_pocket_waters_35A).toFixed(1) : "—"}</td>
+        <td class="mono">${it.md30_dG_plus_strain != null ? Number(it.md30_dG_plus_strain).toFixed(1) : "—"}</td>
         <td>${verdictChip(it)}</td>
       </tr>`;
     }).join("");
@@ -2322,19 +2465,152 @@
       }
     });
 
-    $("tabLibP15").addEventListener("click", () => {
-      s3d.libTab = "p15";
-      $("tabLibP15").classList.add("active");
-      $("tabLibP1").classList.remove("active");
+    const setLibTab = (tabKey) => {
+      s3d.libTab = tabKey;
+      $("tabLibMd30")?.classList.toggle("active", tabKey === "md30");
+      $("tabLibP15")?.classList.toggle("active", tabKey === "p15");
+      $("tabLibP1")?.classList.toggle("active", tabKey === "p1");
       renderLibraryTable();
-    });
-    $("tabLibP1").addEventListener("click", () => {
-      s3d.libTab = "p1";
-      $("tabLibP1").classList.add("active");
-      $("tabLibP15").classList.remove("active");
-      renderLibraryTable();
-    });
+    };
+    $("tabLibMd30")?.addEventListener("click", () => setLibTab("md30"));
+    $("tabLibP15")?.addEventListener("click", () => setLibTab("p15"));
+    $("tabLibP1")?.addEventListener("click", () => setLibTab("p1"));
     $("s3dLibSearch").addEventListener("input", renderLibraryTable);
+
+    // Risk Profile & Strict-SAR Switcher (live re-evaluation via backend Single Source of Truth)
+    const applyProfileChange = async () => {
+      await load3DLibrary();
+      if (s3d.currentCliffTag) {
+        await loadPrecomputedCliff(s3d.currentCliffTag);
+      }
+    };
+    document.querySelectorAll("#s3dProfileGroup .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const nextProf = btn.getAttribute("data-prof");
+        if (!nextProf || nextProf === s3d.profile) return;
+        s3d.profile = nextProf;
+        document.querySelectorAll("#s3dProfileGroup .seg-btn").forEach((b) =>
+          b.classList.toggle("active", b.getAttribute("data-prof") === s3d.profile)
+        );
+        const sel = $("evMdProfile");
+        if (sel) sel.value = s3d.profile;
+        await applyProfileChange();
+      });
+    });
+    $("s3dStrictSarToggle")?.addEventListener("change", async (e) => {
+      s3d.strictSar = Boolean(e.target.checked);
+      await applyProfileChange();
+    });
+
+    // Online 30 ns x 3 MD Evaluator Drawer (POST /api/3d/evaluate-md30)
+    const fillEvalForm = (d) => {
+      if ($("evMdSid")) $("evMdSid").value = d.sid;
+      if ($("evMdLen")) $("evMdLen").value = d.len;
+      if ($("evMdCb")) $("evMdCb").value = d.cb;
+      if ($("evMdStrain")) $("evMdStrain").value = d.strain;
+      if ($("evMdPkt24")) $("evMdPkt24").value = d.pkt24 ?? "";
+      if ($("evMdOcc")) $("evMdOcc").value = d.occ;
+      if ($("evMdNt")) $("evMdNt").value = d.nt;
+      if ($("evMdPkt30")) $("evMdPkt30").value = d.pkt30;
+      if ($("evMdDgs")) $("evMdDgs").value = d.dgs;
+      if ($("evMdLobe")) $("evMdLobe").value = d.lobe;
+      if ($("evMdDriftDg")) $("evMdDriftDg").value = d.driftDg;
+      if ($("evMdDriftPkt")) $("evMdDriftPkt").value = d.driftPkt;
+    };
+    const runOnlineMd30Eval = async () => {
+      const outBox = $("s3dMd30EvalOut");
+      if (!outBox) return;
+      const num = (id) => {
+        const raw = ($(id)?.value ?? "").trim();
+        return raw === "" ? null : Number(raw);
+      };
+      const payload = {
+        sample_id: ($("evMdSid")?.value || "Query").trim(),
+        residue_len: num("evMdLen") || 3,
+        anc_cb_cos: num("evMdCb"),
+        anc_strain_kcal: num("evMdStrain"),
+        md_pocket_rmsd_24ps_A: num("evMdPkt24"),
+        md30: {
+          n_reps: 3,
+          md30_dual_anchor_occ_mean: num("evMdOcc"),
+          md30_nt_rmsd_mean_A: num("evMdNt"),
+          md30_pocket_rmsd_mean_A: num("evMdPkt30"),
+          md30_dG_plus_strain_mean_kcal: num("evMdDgs"),
+          md30_lobe_open_mean_dA: num("evMdLobe"),
+          md30_half_drift_dG_kcal: num("evMdDriftDg"),
+          md30_half_drift_pkt_A: num("evMdDriftPkt"),
+        },
+        profile: $("evMdProfile")?.value || "balanced",
+        ref_peptide: $("evMdRef")?.value || "auto",
+        strict_sar_parent: Boolean($("evMdStrictSar")?.checked),
+      };
+      try {
+        const resp = await fetch("/api/3d/evaluate-md30", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.detail || "Evaluation failed");
+        const v = data.verdict;
+        const l3 = v.three_tier?.layer3_md30 || {};
+        const pd = data.pair_delta || {};
+        const dp = pd.delta_parent || {};
+        const zh = isZh();
+        const fl = v.final_light || "amber";
+        const flTxt = fl === "green" ? (zh ? "🟢 绿灯优先推荐" : "🟢 GREEN PRIORITY")
+          : fl === "red" ? (zh ? "🔴 红灯物理淘汰" : "🔴 RED REJECT")
+          : (zh ? "🟡 黄灯灰区复核" : "🟡 AMBER REVIEW");
+        const tags = [];
+        if (v.rescued_by_md30) tags.push(zh ? "30ns 救援翻案" : "Rescued by 30ns");
+        if (v.caught_by_md30) tags.push(zh ? "30ns 精准截获" : "Caught by 30ns");
+        if (l3.qc?.qc_downgraded_green) tags.push(zh ? "收敛 QC 阻止判绿" : "QC Drift Downgrade");
+        if (v.three_tier?.sar_escalated) tags.push(zh ? "SAR 严判升级" : "SAR Escalated");
+        const reasons = [...(l3.red_reasons || []), ...(l3.amber_reasons || []), ...(l3.qc?.qc_flags || [])];
+        outBox.className = `md30-eval-out is-${fl}`;
+        outBox.innerHTML = `
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <strong>${esc(payload.sample_id)}</strong>
+              <span class="status-chip ${fl === "green" ? "chip-green" : fl === "red" ? "chip-red" : "chip-amber"}" style="margin-left:6px;">${esc(flTxt)}</span>
+              ${tags.map((t) => `<span class="meta-pill mono" style="margin-left:4px;">${esc(t)}</span>`).join("")}
+            </div>
+            <div class="mono" style="font-size:11.5px;">
+              comp2=${v.comp2 != null ? (v.comp2 >= 0 ? "+" : "") + v.comp2.toFixed(2) : "—"} ·
+              comp3=${v.comp3 != null ? (v.comp3 >= 0 ? "+" : "") + v.comp3.toFixed(2) : "—"} ·
+              comp30=${v.comp30_full != null ? (v.comp30_full >= 0 ? "+" : "") + v.comp30_full.toFixed(2) : "—"} ·
+              QC=${v.qc_pass ? "PASS" : "WARN"} ·
+              SAR(${esc(pd.ref_name || "none")})=${esc(pd.sar_cliff_level || "—")}
+              ${dp.d_dG_plus_strain_kcal != null ? ` (ΔdG+S=${dp.d_dG_plus_strain_kcal >= 0 ? "+" : ""}${dp.d_dG_plus_strain_kcal})` : ""}
+            </div>
+          </div>
+          <div class="muted-text mt-6" style="font-size:12px;">${esc(zh ? v.recommendation_zh : v.recommendation_en)}</div>
+          ${reasons.length ? `<div class="mono mt-6" style="font-size:11px;color:#b45309;">${esc(reasons.join(" | "))}</div>` : ""}
+        `;
+        outBox.classList.remove("hidden");
+      } catch (err) {
+        outBox.className = "md30-eval-out is-red";
+        outBox.textContent = String(err);
+        outBox.classList.remove("hidden");
+      }
+    };
+    $("btnRunMd30Eval")?.addEventListener("click", runOnlineMd30Eval);
+    $("btnEvalDemoRescue")?.addEventListener("click", () => {
+      fillEvalForm({ sid: "g-EM", len: 2, cb: 0.837, strain: 2.23, pkt24: 1.12, occ: 0.963, nt: 0.715, pkt30: 1.341, dgs: -29.31, lobe: 0.22, driftDg: 1.16, driftPkt: 0.032 });
+      runOnlineMd30Eval();
+    });
+    $("btnEvalDemoCatch")?.addEventListener("click", () => {
+      fillEvalForm({ sid: "g-EMG", len: 3, cb: 1.000, strain: 7.60, pkt24: 0.99, occ: 0.983, nt: 1.056, pkt30: 1.391, dgs: -27.53, lobe: 0.54, driftDg: 4.11, driftPkt: 0.14 });
+      runOnlineMd30Eval();
+    });
+    $("btnEvalDemoQc")?.addEventListener("click", () => {
+      fillEvalForm({ sid: "g-EV-βAla", len: 3, cb: 0.984, strain: 15.56, pkt24: 1.14, occ: 1.000, nt: 0.795, pkt30: 1.315, dgs: -24.95, lobe: 0.428, driftDg: 10.51, driftPkt: 0.103 });
+      runOnlineMd30Eval();
+    });
+    $("btnEvalDemoNew")?.addEventListener("click", () => {
+      fillEvalForm({ sid: "γ-EVC", len: 3, cb: 0.990, strain: 6.0, pkt24: "", occ: 0.99, nt: 0.85, pkt30: 1.22, dgs: -34.0, lobe: 0.18, driftDg: 1.8, driftPkt: 0.05 });
+      runOnlineMd30Eval();
+    });
 
     // Keep 3Dmol canvas properly sized on window resize
     window.addEventListener("resize", () => {

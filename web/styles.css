@@ -2830,3 +2830,172 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==================== LAYER 3: 30 ns x 3 LONG MD SCORECARD STRIP ==================== */
+.md30-strip {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #d5e2f0;
+  background: #f8fbff;
+}
+
+.md30-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.md30-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.md30-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 7px;
+}
+
+.md30-cell {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left-width: 3px;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.md30-cell.st-green { border-left-color: #16a34a; }
+.md30-cell.st-amber { border-left-color: #d97706; background: #fffbeb; }
+.md30-cell.st-red { border-left-color: #dc2626; background: #fef2f2; }
+.md30-cell.st-pending { border-left-color: #94a3b8; }
+
+.md30-cell-k {
+  font-size: 10.5px;
+  color: var(--text-sub);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.md30-cell-v {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--navy-900);
+  margin-top: 2px;
+}
+
+.md30-cell-t {
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+
+/* ==================== PROFILE SWITCHER & ONLINE 30ns MD EVALUATOR DRAWER ==================== */
+.md30-profile-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.md30-eval-drawer {
+  margin-top: 14px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.md30-eval-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 16px;
+  background: #f8fbff;
+  border-bottom: 1px solid transparent;
+  user-select: none;
+}
+
+.md30-eval-summary::-webkit-details-marker {
+  display: none;
+}
+
+.md30-eval-drawer[open] .md30-eval-summary {
+  border-bottom-color: #dbe5f0;
+}
+
+.md30-eval-sum-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--navy-900);
+}
+
+.md30-eval-body {
+  padding: 14px 16px;
+}
+
+.md30-eval-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.md30-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 10px;
+}
+
+.md30-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--text-sub);
+  font-weight: 600;
+}
+
+.md30-form-grid .text-input {
+  padding: 5px 7px;
+  font-size: 12px;
+}
+
+.md30-eval-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e6edf5;
+}
+
+.md30-eval-out {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1px solid #d5e2f0;
+  background: #fafcff;
+}
+
+.md30-eval-out.is-green { border-color: #86efac; background: #f0fdf4; }
+.md30-eval-out.is-amber { border-color: #fcd34d; background: #fffbeb; }
+.md30-eval-out.is-red { border-color: #fca5a5; background: #fef2f2; }

@@ -860,6 +860,44 @@ function renderMethodsPage() {
     [isZh ? "未见γ-CaSR+ L≥3" : "Unseen γ-CaSR+ L≥3", `${b.gamma_casr_active_l3_pct ?? b.orthogonal_casr_active_pct}%`],
   ].map(([k, v]) => `<div class="metric-box"><span>${escapeHtml(k)}</span><strong>${escapeHtml(String(v))}</strong></div>`).join("");
 
+  const m3dGrid = $("methods3DMetrics");
+  if (m3dGrid) {
+    m3dGrid.innerHTML = [
+      [isZh ? "外部 n=38 comp2" : "Ext n=38 comp2", "0.729 (p=0.008)"],
+      [isZh ? "外部 n=38 comp3" : "Ext n=38 comp3", "0.745 (p=0.005)"],
+      [isZh ? "γ-65 级联特异度" : "γ-65 Cascade Spec", "61.8% → 82.4%"],
+      [isZh ? "30ns×3 总模拟量" : "30ns×3 Total MD", "84 traj / 2.77 μs"],
+      [isZh ? "配对 ΔG+Strain" : "Matched ΔG+Str", "14/15 (p=2.1e-4)"],
+      [isZh ? "三层 Balanced 档" : "3-Tier Balanced", "BAcc 0.825 · NPV 91.7%"],
+    ].map(([k, v]) => `<div class="metric-box"><span>${escapeHtml(k)}</span><strong>${escapeHtml(String(v))}</strong></div>`).join("");
+  }
+
+  const m3dBody = $("md30ThresholdBody");
+  if (m3dBody) {
+    const tRows = isZh
+      ? [
+          ["Layer 2 · 冻结连续分 (comp2 / comp3)", "GREEN ≥ +0.50 | AMBER [−0.50, +0.50) | RED < −0.50", "二值级联口径: p_2D ≥ 0.610 & comp3 ≥ 0.0", "基于发现集 γ-27 冻结 μ/σ，消除旧 24 ps 硬阈值外部灵敏度崩塌（5.3%）"],
+          ["Layer 3 · 30ns 双锚占据率 (dual_anchor_occ)", "G ≥ 0.90 | A 0.70–0.90 | R < 0.70", "High-Spec: G ≥ 0.95 / R < 0.75 · High-Recall: R < 0.65", "硬脱锚一票否决（0/12 活性 < 0.70，截获 g-EVY、g-dE-V、a-E-dV-G）"],
+          ["Layer 3 · 30ns N-端漂移 (nt_rmsd_mean)", "G ≤ 1.35 Å | A 1.35–1.45 | R > 1.45 Å", "High-Spec: G ≤ 1.15 / R > 1.35 · High-Recall: R > 1.50", "正构 L-Trp 头基位点稳定性底线（0/12 活性 > 1.34 Å）"],
+          ["Layer 3 · 30ns 张力校正结合能 (ΔG+Strain)", "G ≤ −22.0 | A −22 ~ −12 | R > −12.0 kcal/mol", "High-Spec: G ≤ −24 / R > −15 · High-Recall: R > −10", "克服大芳环原始 MM-GBSA 虚高，14/15 配对悬崖方向一致"],
+          ["Layer 3 · 30ns VFT 瓣膜张开 (lobe_open Δ)", "G ≤ +0.45 Å | A 0.45–0.50 | R > +0.50 Å", "High-Spec: G ≤ +0.35 / R > +0.48 · High-Recall: R > +0.55", "捕捉闭态反激活张开悬崖（精准截获 g-EMG、g-EK、a-E-dV-G）"],
+          ["Layer 3 · 收敛性漂移 QC (half_drift)", "ΔdG > 5.0 kcal/mol 或 ΔPkt > 0.25 Å → 禁止判绿", "三档通用（自动降级 AMBER + QC_DRIFT_WARN）", "防止未收敛轨迹误拿绿灯（如 g-EV-βAla 漂移 10.51 kcal/mol）"],
+          ["Layer 3B · 同母核参比 Δ (SAR Advisory)", "CLIFF_SEVERE: Δ(ΔG+S) ≥ +15 或 Δnt ≥ +0.45 或 Δocc ≤ −0.25", "默认作 SAR 顾问提示；勾选 SAR 严判 / --strict-sar-parent 时升级", "兼顾 g-EVG/g-EV 母核优化与 γ-12 活性中位基线，避免误杀中等活性兄弟肽"],
+        ]
+      : [
+          ["Layer 2 · Frozen Composite (comp2 / comp3)", "GREEN ≥ +0.50 | AMBER [−0.50, +0.50) | RED < −0.50", "Binary cascade: p_2D ≥ 0.610 & comp3 ≥ 0.0", "Frozen γ-27 μ/σ fixes legacy 24 ps hard-cutoff failure (5.3% external sens)"],
+          ["Layer 3 · 30ns Dual Anchor Occ", "G ≥ 0.90 | A 0.70–0.90 | R < 0.70", "High-Spec: G ≥ 0.95 / R < 0.75 · High-Recall: R < 0.65", "Hard unbinding veto (0/12 actives < 0.70; catches g-EVY, g-dE-V, a-E-dV-G)"],
+          ["Layer 3 · 30ns N-Term RMSD", "G ≤ 1.35 Å | A 1.35–1.45 | R > 1.45 Å", "High-Spec: G ≤ 1.15 / R > 1.35 · High-Recall: R > 1.50", "Orthosteric headgroup retention floor (0/12 actives > 1.34 Å)"],
+          ["Layer 3 · 30ns ΔG_MM-GBSA + Strain", "G ≤ −22.0 | A −22 to −12 | R > −12.0 kcal/mol", "High-Spec: G ≤ −24 / R > −15 · High-Recall: R > −10", "Corrects bulky-aromatic raw MM-GBSA bias; 14/15 matched cliffs confirmed"],
+          ["Layer 3 · 30ns VFT Lobe Opening Δ", "G ≤ +0.45 Å | A 0.45–0.50 | R > +0.50 Å", "High-Spec: G ≤ +0.35 / R > +0.48 · High-Recall: R > +0.55", "Detects clamshell anti-activation opening (catches g-EMG, g-EK, a-E-dV-G)"],
+          ["Layer 3 · Convergence Drift QC", "ΔdG > 5.0 kcal/mol or ΔPkt > 0.25 Å → blocks GREEN", "All profiles (auto-downgrades to AMBER + QC_DRIFT_WARN)", "Prevents unconverged trajectories from false-green pass (e.g. g-EV-βAla)"],
+          ["Layer 3B · Matched-Pair SAR Δ", "CLIFF_SEVERE: Δ(ΔG+S) ≥ +15 or Δnt ≥ +0.45 or Δocc ≤ −0.25", "Advisory by default; escalates with Strict SAR / --strict-sar-parent", "Dual-baseline (parent ref + γ-12 active median) avoids false-rejecting moderate actives"],
+        ];
+    m3dBody.innerHTML = tRows
+      .map(([c1, c2, c3, c4]) => `<tr><td><strong>${escapeHtml(c1)}</strong></td><td class="mono">${escapeHtml(c2)}</td><td class="mono">${escapeHtml(c3)}</td><td>${escapeHtml(c4)}</td></tr>`)
+      .join("");
+  }
+
   const rules = isZh
     ? [
         ["🟢 域内高可信", "Tanimoto ≥ 0.55 且残基长度 ≤ 5", "Track A 受体概率与定量 HEK-293 pEC50 可信度高，可与 Track B 联合划定 Tier 1"],

@@ -78,6 +78,22 @@ python predict_cli.py --smiles "CC(C)[C@H](NC(=O)CC[C@H](NC1O[C@H](CO)[C@@H](O)[
 
 # Batch file screening -> styled Excel report
 python predict_cli.py --input data/sample_batch.csv --output predictions.xlsx
+
+# 2D + Layer-2 Stage A 3D physical filter (zero GPU; auto-hits built-in 28-peptide 30ns x 3 cache)
+python predict_cli.py --seq "γ-EVG" --with-3d
+python predict_cli.py --input data/sample_batch.csv --with-3d --profile balanced --output screened_3tier.xlsx
+
+# Ingest already-computed 30 ns x 3 MD outputs (run_colab_long_md.py dir / CSV / JSON)
+python predict_cli.py --input candidates.csv --with-3d --md30-source path/to/md30_outputs --output final_3tier.xlsx
+
+# Export WSL2 / Colab / Cloud GPU 30 ns x 3 MD bundle without tying up local GPU
+python predict_cli.py --input candidates.csv --with-3d --export-md30-bundle ./md30_bundle
+
+# Opt-in local GPU 30 ns x 3 MD execution (off by default due to multi-hour runtime; capped by --md30-top-k)
+python predict_cli.py --seq "γ-EVC" --with-3d --run-md30 --md30-out-dir ./md30_local_run
+
+# Standalone batch evaluator for 30 ns x 3 MD results (defaults to built-in 28-peptide master table)
+python scripts/evaluate_md30_verdict.py --profile balanced --output md30_verdicts.xlsx
 ```
 
 ### 4. REST API Endpoints
@@ -90,7 +106,8 @@ python predict_cli.py --input data/sample_batch.csv --output predictions.xlsx
 | `POST` | `/api/export` | Export prediction payload to styled `.xlsx` or `.csv` |
 | `GET` | `/api/methods` | Verified nested CV / LOSO metrics and AD thresholds |
 | `GET` | `/api/3d/capabilities` | Detect Stage A RDKit, local AutoDock Vina, and local GPU OpenMM MD readiness |
-| `GET` | `/api/3d/library` | Retrieve precomputed P1 (114-peptide) and P1.5 (28-cliff MD/MM-GBSA + explicit-water cache flags) benchmarks |
+| `GET` | `/api/3d/library` | Retrieve precomputed P1 (114-peptide), P1.5 (28-cliff), and 30 ns × 3 MD (84 trajectories) benchmarks + calibrated threshold config |
+| `POST` | `/api/3d/evaluate-md30` | Evaluate 30 ns × 3 MD metrics + Layer-2 `comp2`/`comp3` + Convergence QC + Matched-Pair SAR Δ against `balanced`/`high_spec`/`high_recall` profiles |
 | `GET` | `/api/3d/assets/vft-receptor` | Serve full `5K5S` Chain A VFT domain PDB (residues 20–530) for full dodecahedron solvent-box view |
 | `POST` | `/api/3d/jobs` | Launch asynchronous Stage A fast filter or Stage A+B GPU explicit-water MD job |
 | `POST` | `/api/3d/batch/jobs` | Launch cancelable streaming 3D Stage A batch funnel job (up to 100 unique molecules, text or Dual-Track transfer) |

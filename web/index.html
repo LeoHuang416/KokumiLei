@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KokumiLei — Dual-Track Kokumi Peptide Prediction Server</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='7' fill='%2316324F'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='monospace' font-weight='700' font-size='15'%3EKL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261215d" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261220a" />
 </head>
 <body>
   <!-- Top Academic Server Header -->
@@ -16,7 +16,7 @@
         <div>
           <div class="brand-title">
             <span>KokumiLei</span>
-            <span class="version-pill">v1.1</span>
+            <span class="version-pill">v1.2</span>
           </div>
           <div class="brand-sub" data-i18n="brandSub">双轨 Kokumi 肽预测服务器 · hCaSR 机制 + 人体感官 PU + 3D 物理滤网</div>
         </div>
@@ -508,7 +508,7 @@
                 </label>
 
                 <div class="batch3d-funnel-tip" data-i18n="s3dBatchFunnelTip">
-                  漏斗模式：先全量快速跑 Stage A 逐条回显；初筛后勾选绿灯/边界候选，一键送入 Stage B GPU 显式水 MD 排队终审。
+                  三层漏斗：先全量快速跑 Stage A（冻结标准分 comp2）逐条回显；初筛后勾选绿灯/灰区候选送入 24 ps Stage B（comp3），关键先导可经 CLI 导出至 WSL2/云端跑 30 ns × 3 精判。
                 </div>
               </div>
 
@@ -518,12 +518,12 @@
                 <div class="chip-section">
                   <div class="chip-label" data-i18n="s3dPresetLabel">悬崖对照快捷示例（点击秒查或重算）</div>
                   <div class="chip-row">
-                    <button class="example-btn s3d-preset" data-seq="γ-EVG" data-cliff="cliff_18" type="button"><span class="mono">γ-EVG</span><small>活性对照</small></button>
-                    <button class="example-btn s3d-preset" data-seq="γ-EVW" data-cliff="cliff_01" type="button"><span class="mono">γ-EVW</span><small>P3位阻</small></button>
+                    <button class="example-btn s3d-preset" data-seq="γ-EVG" data-cliff="cliff_18" type="button"><span class="mono">γ-EVG</span><small>活性标杆</small></button>
+                    <button class="example-btn s3d-preset" data-seq="γ-EM" data-cliff="cliff_26" type="button"><span class="mono">γ-EM</span><small>30ns救援</small></button>
+                    <button class="example-btn s3d-preset" data-seq="γ-EMG" data-cliff="cliff_13" type="button"><span class="mono">γ-EMG</span><small>30ns截获</small></button>
                     <button class="example-btn s3d-preset" data-seq="γ-EVY" data-cliff="cliff_02" type="button"><span class="mono">γ-EVY</span><small>脱锚悬崖</small></button>
                     <button class="example-btn s3d-preset" data-seq="g-E-dV-G" data-cliff="cliff_07" type="button"><span class="mono">g-E-dV-G</span><small>手性悬崖</small></button>
-                    <button class="example-btn s3d-preset" data-seq="a-EV" data-cliff="cliff_05" type="button"><span class="mono">a-EV</span><small>骨架悬崖</small></button>
-                    <button class="example-btn s3d-preset" data-seq="γ-ED" data-cliff="cliff_10" type="button"><span class="mono">KO235</span><small>去溶剂化</small></button>
+                    <button class="example-btn s3d-preset" data-seq="g-EV-βAla" data-cliff="cliff_03" type="button"><span class="mono">g-EV-βAla</span><small>QC漂移</small></button>
                   </div>
                 </div>
 
@@ -534,15 +534,15 @@
                     <label id="s3dOptA" class="stage-option is-selected">
                       <input type="radio" name="s3dStage" value="stage_a" checked />
                       <div>
-                        <div class="stage-opt-title" data-i18n="s3dStageAName">Stage A · N-端锚定快速滤网</div>
-                        <div class="stage-opt-desc" data-i18n="s3dStageADesc">全环境可用（~2–5 秒）：多线程 5K5S/7M3G Cβ 对齐 + 构象内应变 + 锚定打分</div>
+                        <div class="stage-opt-title" data-i18n="s3dStageAName">Layer 2A · Stage A 快速锚定滤网 (comp2)</div>
+                        <div class="stage-opt-desc" data-i18n="s3dStageADesc">全环境可用（~2–5 秒）：双受体 5K5S/7M3G Cβ 对齐 + 构象应变 → 冻结标准分 comp2</div>
                       </div>
                     </label>
                     <label id="s3dOptB" class="stage-option">
                       <input type="radio" name="s3dStage" value="stage_b_md" id="s3dRadioB" />
                       <div>
-                        <div class="stage-opt-title" data-i18n="s3dStageBName">Stage A + B · GPU 显式水 MD 深度滤网</div>
-                        <div id="s3dStageBDesc" class="stage-opt-desc" data-i18n="s3dStageBDesc">本地 GPU 解锁（~75 秒异步）：TIP3P 显式水诱导契合 + 口袋畸变 + 末端漂移 + 4 分量 MM-GBSA</div>
+                        <div class="stage-opt-title" data-i18n="s3dStageBName">Layer 2B · Stage A+B 显式水 MD (comp3)</div>
+                        <div id="s3dStageBDesc" class="stage-opt-desc" data-i18n="s3dStageBDesc">本地 GPU 解锁（~75 秒异步）：24 ps TIP3P 诱导契合 + 冻结标准分 comp3 + 4 分量 MM-GBSA</div>
                       </div>
                     </label>
                   </div>
@@ -629,7 +629,7 @@
             <div id="s3dEmptyState" class="empty-state">
               <div class="empty-title" data-i18n="s3dEmptyTitle">选择左侧示例、输入任意肽，或点击下方 28 肽悬崖库行立即查看 3D 复合物</div>
               <p class="muted-text" data-i18n="s3dEmptyDesc">
-                针对 2D 机器学习最难分辨的位阻、骨架、手性与去溶剂化活性悬崖，通过 N-端头基锚定与显式水诱导契合 MD 进行送样前四灯物理排雷。
+                采用三层物理排雷体系：Layer 2 冻结连续分（comp2 / comp3，零重叠外部验证 AUROC=0.745）+ Layer 3 30 ns × 3 平衡态 MD 物理底线与收敛 QC + 同母核 SAR 参比 Δ。
               </p>
             </div>
 
@@ -647,6 +647,9 @@
 
               <!-- 4-Light Physical Filter KPI Grid -->
               <div id="s3dLightsGrid" class="lights-grid"></div>
+
+              <!-- Layer 3: 30 ns x 3 Equilibrium MD & Convergence QC Panel (shown when 30ns data present) -->
+              <div id="s3dMd30Strip" class="md30-strip hidden"></div>
 
               <!-- Secondary Biophysical Telemetry (MM-GBSA, vdW, GB desolv, Vina, Dual Anchor) -->
               <div id="s3dTelemetryStrip" class="telemetry-strip"></div>
@@ -759,16 +762,87 @@
         </section>
       </div>
 
+      <!-- COLLAPSIBLE ONLINE 30ns x 3 MD VERDICT EVALUATOR -->
+      <details id="s3dMd30EvalDrawer" class="card md30-eval-drawer">
+        <summary class="md30-eval-summary">
+          <div class="md30-eval-sum-left">
+            <span class="nav-badge" style="margin-left:0;">Layer 3</span>
+            <strong data-i18n="s3dEvalTitle">30 ns × 3 外部 MD 结果在线裁决器（与本地 CLI 同源口径）</strong>
+            <span class="muted-text" style="font-size:11.5px;" data-i18n="s3dEvalSub">填入 WSL2 / Colab 跑完的 10–30 ns 均值指标，秒出三层红黄绿灯、收敛 QC 与 SAR Δ</span>
+          </div>
+          <span class="mini-link mono" data-i18n="s3dEvalToggle">展开 / 收起 ▾</span>
+        </summary>
+        <div class="md30-eval-body">
+          <div class="md30-eval-toolbar">
+            <span class="muted-text" style="font-size:11.5px;" data-i18n="s3dEvalDemoLbl">快捷填入测试样例：</span>
+            <button id="btnEvalDemoRescue" class="mini-btn" type="button">γ-EM (30ns 救援)</button>
+            <button id="btnEvalDemoCatch" class="mini-btn" type="button">γ-EMG (瓣膜张开截获)</button>
+            <button id="btnEvalDemoQc" class="mini-btn" type="button">g-EV-βAla (收敛QC降级)</button>
+            <button id="btnEvalDemoNew" class="mini-btn" type="button">γ-EVC (新候选绿灯)</button>
+          </div>
+          <div class="md30-form-grid">
+            <label><span>Sample ID</span><input id="evMdSid" class="text-input mono" type="text" value="γ-EVC" /></label>
+            <label><span data-i18n="evLenLbl">肽长 (aa)</span><input id="evMdLen" class="text-input mono" type="number" min="2" max="10" value="3" /></label>
+            <label><span>Cβ cos (Stage A)</span><input id="evMdCb" class="text-input mono" type="number" step="0.001" value="0.990" /></label>
+            <label><span>Strain (kcal/mol)</span><input id="evMdStrain" class="text-input mono" type="number" step="0.1" value="6.0" /></label>
+            <label><span>24ps Pkt RMSD (Å, 可空)</span><input id="evMdPkt24" class="text-input mono" type="number" step="0.01" placeholder="optional" /></label>
+            <label><span>30ns Dual Anchor Occ</span><input id="evMdOcc" class="text-input mono" type="number" step="0.01" value="0.99" /></label>
+            <label><span>30ns N-term RMSD (Å)</span><input id="evMdNt" class="text-input mono" type="number" step="0.01" value="0.85" /></label>
+            <label><span>30ns Pocket RMSD (Å)</span><input id="evMdPkt30" class="text-input mono" type="number" step="0.01" value="1.22" /></label>
+            <label><span>30ns ΔG+Strain (kcal)</span><input id="evMdDgs" class="text-input mono" type="number" step="0.1" value="-34.0" /></label>
+            <label><span>30ns VFT Lobe Δ (Å)</span><input id="evMdLobe" class="text-input mono" type="number" step="0.01" value="0.18" /></label>
+            <label><span>Half Drift ΔG (kcal)</span><input id="evMdDriftDg" class="text-input mono" type="number" step="0.1" value="1.8" /></label>
+            <label><span>Half Drift Pkt (Å)</span><input id="evMdDriftPkt" class="text-input mono" type="number" step="0.01" value="0.05" /></label>
+            <label><span data-i18n="evRefLbl">SAR 母核参比</span>
+              <select id="evMdRef" class="text-input mono">
+                <option value="auto" selected>auto (g-EV / g-EVG)</option>
+                <option value="g-EVG">g-EVG</option>
+                <option value="g-EV">g-EV</option>
+                <option value="none">none</option>
+              </select>
+            </label>
+            <label><span data-i18n="evProfLbl">风控档位</span>
+              <select id="evMdProfile" class="text-input mono">
+                <option value="balanced" selected>balanced (推荐)</option>
+                <option value="high_spec">high_spec (严控假阳)</option>
+                <option value="high_recall">high_recall (保召回)</option>
+              </select>
+            </label>
+          </div>
+          <div class="md30-eval-actions">
+            <label class="check-row" style="margin:0;">
+              <input id="evMdStrictSar" type="checkbox" />
+              <span data-i18n="evStrictSar">启用严格 SAR 母核升级（CLIFF_SEVERE 触发降级）</span>
+            </label>
+            <button id="btnRunMd30Eval" class="btn-primary" style="width:auto;padding:7px 16px;" type="button" data-i18n="s3dEvalRunBtn">立即执行三层裁决</button>
+          </div>
+          <div id="s3dMd30EvalOut" class="md30-eval-out hidden"></div>
+        </div>
+      </details>
+
       <!-- BOTTOM FULL-WIDTH PRECOMPUTED 3D BENCHMARK EXPLORER -->
       <div class="card lib-card-3d">
         <div class="card-head">
           <h2 class="card-title" data-i18n="s3dLibTitle">预计算 3D 基准库检索（点击 28 肽行瞬间加载 3D 复合物）</h2>
-          <span id="s3dLibSummaryPill" class="meta-pill mono">P1.5 AUROC 0.739 / 0.844 · P1 570/570</span>
+          <span id="s3dLibSummaryPill" class="meta-pill mono">comp3 Ext AUROC 0.745 · 30ns×3 84/84 (2.77 μs) · P1 570/570</span>
         </div>
         <div class="lib-controls">
           <div class="tab-strip">
-            <button id="tabLibP15" class="tab-btn active" type="button" data-i18n="s3dTabP15">P1.5 悬崖肽深度库 (28)</button>
+            <button id="tabLibMd30" class="tab-btn active" type="button" data-i18n="s3dTabMd30">30 ns × 3 长程 MD 基准表 (28)</button>
+            <button id="tabLibP15" class="tab-btn" type="button" data-i18n="s3dTabP15">P1.5 悬崖肽深度库 (28)</button>
             <button id="tabLibP1" class="tab-btn" type="button" data-i18n="s3dTabP1">P1 全库刚性对接表 (114)</button>
+          </div>
+          <div class="md30-profile-bar">
+            <span class="muted-text" style="font-size:11px;" data-i18n="s3dProfileLbl">档位:</span>
+            <div id="s3dProfileGroup" class="water-seg-group" role="group" aria-label="Risk profile">
+              <button class="seg-btn active" data-prof="balanced" type="button" data-i18n="profBalanced">平衡推荐</button>
+              <button class="seg-btn" data-prof="high_spec" type="button" data-i18n="profHighSpec">控假阳</button>
+              <button class="seg-btn" data-prof="high_recall" type="button" data-i18n="profHighRecall">保召回</button>
+            </div>
+            <label class="check-row" style="margin:0;font-size:11.5px;white-space:nowrap;">
+              <input id="s3dStrictSarToggle" type="checkbox" />
+              <span data-i18n="s3dStrictSarShort">SAR 严判</span>
+            </label>
           </div>
           <input id="s3dLibSearch" class="text-input lib-search" type="text" placeholder="按编号、序列或悬崖类型筛选..." />
         </div>
@@ -842,6 +916,28 @@
         </div>
 
         <div class="card pad-card mt-16">
+          <span class="track-kicker">LAYER 2 &amp; LAYER 3 · 3D PHYSICAL FILTER &amp; 30 NS × 3 EXPLICIT-WATER MD</span>
+          <h2 class="doc-card-title" data-i18n="m3DTitle">三层物理滤网、外部独立验证 (n=38) 与 84/84 (2.772 μs) 长程显式水 MD 阈值标定</h2>
+          <div id="methods3DMetrics" class="metrics-grid"></div>
+          <p class="muted-text mt-10" data-i18n="m3DDesc">
+            在零重叠独立外部验证集（n=38）上，旧 24 ps 四灯硬切点灵敏度跌至 5.3%，而基于发现集 γ-27 冻结标准化参数的连续分 comp2（Stage A，AUROC=0.729）与 comp3（Stage A+24ps，AUROC=0.745）稳健泛化；在覆盖 100% 实测阴性的无偏 γ-65 队列上，2D ≥ 0.610 &amp; comp3 ≥ 0.0 级联将 2D 假阳性砍半（13 → 6，特异度 61.8% → 82.4%）。全量 28 肽 × 3 重复无约束 30 ns 显式水 MD（10–30 ns 窗口）进一步确立了平衡态物理底线、收敛漂移 QC 与同母核 SAR 参比 Δ 口径（Balanced 档 γ-27 BAcc=0.825，NPV=91.7%）。
+          </p>
+          <div class="table-wrap mt-10">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="thM3dLayer">层级 / 维度</th>
+                  <th data-i18n="thM3dBal">Balanced 平衡推荐档</th>
+                  <th data-i18n="thM3dSpec">High-Spec / High-Recall 切换</th>
+                  <th data-i18n="thM3dRole">物理意义与设计依据</th>
+                </tr>
+              </thead>
+              <tbody id="md30ThresholdBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card pad-card mt-16">
           <h2 class="doc-card-title" data-i18n="adRuleTitle">适用域（Applicability Domain）与分级门控标准</h2>
           <div class="table-wrap mt-10">
             <table class="data-table">
@@ -879,15 +975,15 @@
   <footer class="server-footer">
     <div class="footer-inner">
       <span data-i18n="footerLeft">KokumiLei · SMILES-Native Dual-Track Kokumi Peptide Server</span>
-      <span class="mono">Track A (hCaSR RBF-SVM) + Track B (Sensory PU) + P1.5 3D Filter · RDKit + 3Dmol.js</span>
+      <span class="mono">Track A (hCaSR RBF-SVM) + Track B (Sensory PU) + 3-Tier 3D/30ns×3 MD · RDKit + 3Dmol.js</span>
     </div>
   </footer>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="https://3dmol.org/build/3Dmol-min.js"></script>
-  <script src="/static/i18n.js?v=20261215d"></script>
-  <script src="/static/structure3d.js?v=20261215d"></script>
-  <script src="/static/app.js?v=20261215d"></script>
+  <script src="/static/i18n.js?v=20261220a"></script>
+  <script src="/static/structure3d.js?v=20261220a"></script>
+  <script src="/static/app.js?v=20261220a"></script>
 </body>
 </html>
